@@ -346,7 +346,7 @@ reflim_with_warnings <- function(...) {
 reflim_VeRUS <- function(x, lognormal = NULL, targets = NULL,
                          perc.trunc = 2.5, n.min = 200, apply.rounding = TRUE,
                          plot.it = TRUE, plot.all = FALSE, print.n = TRUE,
-                         main = "reference limits", xlab = "x", lambda){
+                         main = "Reference intervals", xlab = "x", lambda){
   
   xx <- na.omit(x)
   

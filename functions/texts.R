@@ -3,7 +3,7 @@
 
 data_text <- HTML(paste0(
   "Load demo data, upload your own file, or enter values in the editable table below. ",
-  "Analysis tabs become available once data are loaded. Then use the sidebar to select the laboratory analyte, category, sex and age range."
+  "Analysis tabs become available once data are loaded. Review the data in the Table tab. Use the sidebar to select the laboratory analyte, category, sex and age range."
 ))
 upload_data_text <- HTML(paste0(
   "<strong>File requirements:</strong> Include column headers, age in years, sex and at least one laboratory analyte (use its name as the column header). Columns may be in any order. ",
@@ -36,7 +36,9 @@ mclust_bic_text <- HTML(paste0(
 scatterplot_text <- HTML(paste0(
   "The plots show the relationship between age, sex and the laboratory value."
 ))
-zlog_text <- HTML(paste0(
+data_overview_text <- HTML(paste0(
+  "Review the filtered dataset with row numbers, the calculated reference interval (RI) and zlog values. ",
+  "Use the table controls to search, sort or export the data. RI and zlog remain empty when no valid positive reference interval can be calculated. ",
   "zlog values are calculated from the dataset and the calculated reference intervals. The lower reference limits (LL) and upper reference limits (UL) can transform any result x into a zlog value using the following equation:
   zlog(x) = (log(x)\u2013(log(LL)+ log(UL))/2)*3.92/(log(UL)\u2013log(LL)). Values ranging from \u20131.96 to 1.96 are considered normal, while values below \u20135 and above 5 indicate pathological conditions."
 ))
@@ -46,7 +48,7 @@ rpart_text <- HTML(paste0(
 about_text <- HTML(paste0(
   "<p>VeRIf is an interactive Shiny web application for the verification and evaluation of reference intervals based on routine laboratory data using the R package reflimR. The web application supports medical laboratories in efficiently, transparently, and data-driven reviewing existing reference intervals.</p>",
   br(), "<table class='table table-condensed' style='width: 100%; max-width: 900px;'>",
-  "<tr><td><strong>Version:</strong></td><td>1.0.6</td></tr>",
+  "<tr><td><strong>Version:</strong></td><td>1.0.6.1</td></tr>",
   "<tr><td><strong>Depends:</strong></td><td>R (&gt;= 4.5.2)</td></tr>",
   "<tr><td><strong>Imports:</strong></td><td>DT, mclust, refineR, reflimR, rhandsontable, readxl, rpart, rpart.plot, shiny, shinycssloaders, shinydashboard</td></tr>",
   "<tr><td><strong>Author:</strong></td><td>Sandra Klawitter</td></tr>",

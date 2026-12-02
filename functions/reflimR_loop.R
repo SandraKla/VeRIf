@@ -62,7 +62,7 @@ reflim.loop <- function(xx,
                         plot.it = TRUE,
                         plot.all = FALSE,
                         print.n = TRUE,
-                        main = "reference limits",
+                        main = "Reference intervals",
                         xlab = "x") {
     # Check if input is a dataframe
     start_time <- Sys.time()
@@ -89,7 +89,7 @@ reflim.loop <- function(xx,
                 }
             }
 
-            main <- paste0("Reference Limits for ", col_name)
+            main <- paste0("Reference intervals for ", col_name)
 
             # Apply reflim to the column
             reflim_with_warnings(

@@ -31,9 +31,9 @@ reflim_n_min <- 200
 # Candidate cluster counts for automatic selection and the BIC comparison.
 mclust_cluster_counts <- 1:15
 
-source("functions.R")
-source("excel_import.R")
-source("reflimR_loop.R")
+source("functions/functions.R")
+source("functions/excel_import.R")
+source("functions/reflimR_loop.R")
 
 ####################################### Libraries #################################################
 
@@ -89,7 +89,7 @@ if ("shinydashboard" %in% rownames(installed.packages())) {
 
 ####################################### Texts #####################################################
 
-source("texts.R", encoding = "UTF-8")
+source("functions/texts.R", encoding = "UTF-8")
 
 ####################################### User Interface ############################################
 
@@ -140,7 +140,7 @@ ui <- dashboardPage(
         numericInput(
           "target_low",
           "from",
-          10,
+          value = "",
           min = 0,
           max = 10000,
           width = "100%"
@@ -149,7 +149,7 @@ ui <- dashboardPage(
         numericInput(
           "target_upper",
           "to",
-          15,
+          value = "",
           min = 0,
           max = 10000,
           width = "100%"
@@ -160,7 +160,7 @@ ui <- dashboardPage(
       
       radioButtons(
         "lambda_type",
-        "Select lambda source:",
+        "Select lambda source for tolerance intervals:",
         choices = c(
           "Lambda from reflimR" = "reflimR",
           "Lambda from refineR" = "refineR",
@@ -282,26 +282,45 @@ ui <- dashboardPage(
                    helpText("Reset Input clears all data, settings and results."), hr(),
                    
                    fluidRow(
-                     column(6, checkboxInput("show_table", tags$b("Editable table"), value = FALSE)),
-                     column(6, actionButton("submit", "Submit"))
-                   ),
-                    conditionalPanel(
-                      condition = "input.show_table == true",
-                      helpText("Enter or paste values into the existing columns (Sex: f = female, m = male). Click Submit after adding or changing data to use the table for analysis."),
-                      withSpinner(rHandsontableOutput("editable_table"))
-                    ), hr(),
-
-                    DT::dataTableOutput("table")
+                     box(
+                       title = "Editable table",
+                       status = "info",
+                       width = 12,
+                       collapsible = TRUE,
+                       collapsed = TRUE,
+                       fluidRow(
+                         column(6, checkboxInput("show_table", tags$b("Use editable table"), value = FALSE)),
+                         column(6, actionButton("submit", "Submit"))
+                       ),
+                       conditionalPanel(
+                         condition = "input.show_table == true",
+                         helpText("Enter or paste values into the existing columns (Sex: f = female, m = male). Click Submit after adding or changing data to use the table for analysis."),
+                         withSpinner(rHandsontableOutput("editable_table"))
+                       )
+                     )
+                   )
                   )
         ),
         
-        tabPanel("Overview",
+        tabPanel("Table",
+                  icon = icon("table"),
+
+                  box(
+                    status = "info",
+                    width = 7,
+                    
+                    p(data_overview_text),
+                    withSpinner(DT::dataTableOutput("table_zlog", height = "700px"))
+                  )
+        ),
+        
+        tabPanel("Plots",
                  icon = icon("chart-line"),
 
                  box(
                    status = "info",
                    width = 7,
-
+                   
                    p(scatterplot_text),
                    plotOutput("scatterplot", height = "350px"),
                    plotOutput("plot_statistics", height = "350px"),
@@ -329,7 +348,7 @@ ui <- dashboardPage(
                  box(
                    status = "info",
                    width = 7,
-
+                   
                    p(reflim_text),
                    
                    fluidRow(
@@ -415,6 +434,8 @@ ui <- dashboardPage(
                 )
               )
             ),
+
+            withSpinner(plotOutput("plotmclust", height = "70vh")),
             
             fluidRow(
               box(
@@ -426,9 +447,7 @@ ui <- dashboardPage(
                 p(mclust_bic_text),
                 withSpinner(plotOutput("plotmclustbic", height = "350px"))
               )
-            ),
-            
-            withSpinner(plotOutput("plotmclust", height = "70vh"))
+            )
           )
         ),
         
@@ -444,18 +463,6 @@ ui <- dashboardPage(
                     numericInput("tree_window_minsplit", "Minimum observations needed to split a node:", 20, min = 10, max = 100),
                     #numericInput("tree_window_cp", "rpart: Complexity parameter", 0.01, min = 0, max = 10),
                     withSpinner(plotOutput("tree_rpart", height = "70vh"))
-                  )
-        ),
-        
-        tabPanel( "zlog",
-                  icon = icon("table"),
-
-                  box(
-                    status = "info",
-                    width = 7,
-
-                    p(zlog_text),
-                    withSpinner(DT::dataTableOutput("table_zlog", height = "700px"))
                   )
         ),
         
@@ -526,7 +533,7 @@ server <- function(input, output, session) {
     data_source("uploaded")
     updateCheckboxInput(session, "show_table", value = FALSE)
   })
-  
+
   observeEvent(input$reset, {
     # Start a fresh session so removed dynamic inputs, table edits and cached
     # results are cleared together with every visible input and its settings.
@@ -537,7 +544,7 @@ server <- function(input, output, session) {
     data_source("demo")
     updateCheckboxInput(session, "show_table", value = FALSE)
   })
-  
+
   dataset_input <- reactive({
     if (identical(data_source(), "uploaded")) {
       input$dataset_file1
@@ -545,7 +552,7 @@ server <- function(input, output, session) {
       NULL
     }
   })
-  
+
   output$dataset_file <- renderUI({
     input$reset ## Create a dependency with the reset button
     input$load_demo
@@ -559,7 +566,7 @@ server <- function(input, output, session) {
     converted[is.na(converted)] <- x[is.na(converted)]
     tolower(trimws(converted))
   }
-
+  
   guess_upload_column <- function(dataset, preferred_names = character(),
                                   fallback = NULL, excluded = character()) {
     available_columns <- setdiff(names(dataset), excluded)
@@ -586,7 +593,7 @@ server <- function(input, output, session) {
     
     available_columns[1]
   }
-
+  
   guess_sex_value <- function(values, preferred_values = character(), excluded = NULL,
                               fallback_first = TRUE) {
     available_values <- unique(as.character(values))
@@ -613,7 +620,7 @@ server <- function(input, output, session) {
     
     if (fallback_first) available_values[1] else NULL
   }
-
+  
   guess_sex_mapping <- function(values) {
     available_values <- unique(as.character(values))
     available_values <- available_values[
@@ -643,10 +650,10 @@ server <- function(input, output, session) {
     if (is.null(male_value) && length(available_values) > 1 && length(remaining_values)) {
       male_value <- remaining_values[1]
     }
-
+    
     list(female = female_value, male = male_value)
   }
-
+  
   excel_import_selection <- reactiveVal(NULL)
 
   excel_sheets <- reactive({
@@ -721,6 +728,11 @@ server <- function(input, output, session) {
       "The uploaded dataset must contain at least three columns."
     ))
     
+    # Translate generic German result headers while keeping analyte names distinct.
+    labels <- names(dataset)
+    labels[tolower(trimws(labels)) == "ergebnis"] <- "Value"
+    names(dataset) <- make.unique(labels)
+
     dataset
   })
 
@@ -735,7 +747,7 @@ server <- function(input, output, session) {
     ]
     if (length(matches)) matches[1] else NULL
   }
-
+  
   output$upload_mapping_ui <- renderUI({
     if (input$show_table || is.null(dataset_input())) {
       return(NULL)
@@ -931,7 +943,7 @@ server <- function(input, output, session) {
       Sex = normalized_sex,
       stringsAsFactors = FALSE
     )
-    
+
     cbind(standardized_dataset, dataset[analyte_columns])
   })
 
@@ -1024,16 +1036,16 @@ server <- function(input, output, session) {
     } else {
       c("Female & Male" = "t", "Female" = "f", "Male" = "m")
     }
-
+    
     selected_sex <- if (!is.null(input$sex) && input$sex %in% unname(choices)) {
       input$sex
     } else {
       unname(choices)[1]
     }
-
+    
     selectInput("sex", "Select sex:", choices = choices, selected = selected_sex)
   })
-  
+
   preinstalled_targetvalues_available <- reactive({
     identical(data_source(), "demo") &&
       !(isTRUE(input$show_table) && isTRUE(input$submit > 0))
@@ -1047,7 +1059,7 @@ server <- function(input, output, session) {
   use_preinstalled_targets <- reactive({
     preinstalled_targetvalues_available() && isTRUE(input$check_targetvalues)
   })
-  
+
   # Create a reactive values to track the state of the checkboxes
   reactive_values <- reactiveValues(
     check_targetvalues = FALSE,
@@ -1082,7 +1094,7 @@ server <- function(input, output, session) {
       reactive_values$check_target <- FALSE
     }
   })
-  
+
   # Observe changes in check_refineR and update the reactive value
   observeEvent(input$check_refineR, {
     if (input$check_refineR) {
@@ -1095,7 +1107,7 @@ server <- function(input, output, session) {
       reactive_values$check_refineR <- FALSE
     }
   })
-  
+
   # Update the checkboxes based on the reactive value
   observe({
     updateCheckboxInput(session, "check_targetvalues", value = reactive_values$check_targetvalues)
@@ -1109,7 +1121,7 @@ server <- function(input, output, session) {
         )
     )
   })
-  
+
   observeEvent(input$submit, {
     if (!is.null(input$editable_table)) { data_store(hot_to_r(input$editable_table))}
   })
@@ -1124,7 +1136,7 @@ server <- function(input, output, session) {
     #Analyte3 = numeric(50),
     stringsAsFactors = FALSE
   )
-
+  
   data_store <- reactiveVal(initial_data)
 
   observeEvent(input$show_table, {
@@ -1135,7 +1147,7 @@ server <- function(input, output, session) {
       })
     }
   }, ignoreNULL = FALSE)
-  
+
   plot_choice <- reactive({
     
     if(input$plot_type == "pU"){
@@ -1146,7 +1158,7 @@ server <- function(input, output, session) {
       return("VeRUS")
     }
   })
-  
+
   ##################################### Reactive Expressions ######################################
 
   parameter_name <- reactive({
@@ -1220,7 +1232,7 @@ server <- function(input, output, session) {
     
     dataset
   })
-  
+
   # Create the table with the dataset as reactive expression 
   reflim_data <- reactive({
     dataset <- req(active_dataset())
@@ -1271,7 +1283,7 @@ server <- function(input, output, session) {
     
     return(dataset)
   })
-  
+
   # Estimated limits and distribution do not depend on verification targets.
   # zlog and mclust must remain usable when refineR targets are not ready.
   get_reflim_report <- reactive({
@@ -1282,30 +1294,35 @@ server <- function(input, output, session) {
     reflim_with_warnings(dat[, 4], n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
   })
 
+  custom_targets <- reactive({
+    lower <- input$target_low
+    upper <- input$target_upper
+    validate(need(
+      is.numeric(lower) && length(lower) == 1L && is.finite(lower) &&
+        is.numeric(upper) && length(upper) == 1L && is.finite(upper),
+      "(reflim) Please enter a number in both target limit fields."
+    ))
+    validate(
+      need(lower > 0 && upper > 0, "(reflim) Both target limits must be greater than 0."),
+      need(lower < upper, "(reflim) The upper target limit must be greater than the lower target limit.")
+    )
+
+    c(lower, upper)
+  })
+
   get_data_report <- reactive({
     
     dat <- reflim_data()
     validate(need(nrow(dat) > 39,
                   paste0("(reflim) n = ", nrow(dat), ". The absolute minimum for reference limit estimation is 40.")))
-    
+
     if (!isTRUE(input$check_target) && !use_preinstalled_targets() && !isTRUE(input$check_refineR)) {
       reflim_text <- get_reflim_report()
     }
     
-    if (input$check_target) {
-      validate(need(input$target_low < input$target_upper,
-                    "(reflim) the upper target limit must be greater than the lower target limit."))
-      
-      validate(need(input$target_low > 0, 
-                    "(reflim) the lower target limit must be greater than 0."))
-      
-      validate(need(input$target_upper > 0, 
-                    "(reflim) the upper target limit must be greater than 0."))
-      
-      validate(need(input$target_low > 0 && input$target_upper > 0, 
-                    "(reflim) the lower and upper target limit must be greater than 0."))
-      
-      reflim_text <- reflim_with_warnings(dat[,4], targets = c(input$target_low, input$target_upper), n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
+    if (isTRUE(input$check_target)) {
+      targets <- custom_targets()
+      reflim_text <- reflim_with_warnings(dat[, 4], targets = targets, n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
     }
     
     if (use_preinstalled_targets()) {
@@ -1368,7 +1385,7 @@ server <- function(input, output, session) {
       downloadsAvailable = downloads_available()
     ))
   })
-  
+
   fit_refineR <- eventReactive(list(
     data_source(),
     input$parameter,
@@ -1396,7 +1413,7 @@ server <- function(input, output, session) {
       fit
     })
   }, ignoreNULL = FALSE)
-  
+
   rpart_data <- reactive({
     dat <- reflim_data()
     response_name <- names(dat)[4]
@@ -1412,7 +1429,7 @@ server <- function(input, output, session) {
       ,
       drop = FALSE
     ]
-    
+
     validate(need(
       nrow(dat) > 1,
       "(rpart) Not enough complete rows after removing missing values."
@@ -1467,7 +1484,7 @@ server <- function(input, output, session) {
       predictors = predictors
     )
   })
-  
+
   build_rpart <- reactive({
     tree_input <- rpart_data()
     dat <- tree_input$data
@@ -1481,7 +1498,7 @@ server <- function(input, output, session) {
         "Please provide a valid minimum observations value."
       )
     )
-    
+
     tree_minsplit <- as.numeric(input$tree_window_minsplit)
     
     tree_cp <- 0.01
@@ -1494,7 +1511,7 @@ server <- function(input, output, session) {
       control = rpart.control(cp = tree_cp, minsplit = tree_minsplit)
     )
   })
-  
+
   ##################################### Output ####################################################
   
   output$plot <- renderPlot({ # #Tab:reflimR
@@ -1534,25 +1551,14 @@ server <- function(input, output, session) {
       reflimR.plot.all <- TRUE
     }
     
-    if (input$check_target) {
-      validate(need(input$target_low < input$target_upper,
-                    "(reflim) the upper target limit must be greater than the lower target limit."))
-      
-      validate(need(input$target_low > 0, 
-                    "(reflim) the lower target limit must be greater than 0."))
-      
-      validate(need(input$target_upper > 0, 
-                    "(reflim) the upper target limit must be greater than 0."))
-      
-      validate(need(input$target_low > 0 && input$target_upper > 0, 
-                    "(reflim) the lower and upper target limit must be greater than 0."))
-      
+    if (isTRUE(input$check_target)) {
+      targets <- custom_targets()
       if(plot_choice == "VeRUS"){
-        reflim_result <- reflim_VeRUS(dat[, 4], targets = c(input$target_low, input$target_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
-                                      main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+        reflim_result <- reflim_VeRUS(dat[, 4], targets = targets, n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
+                                      main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
       if(plot_choice == "pU"){
-        reflim_result <- reflim(dat[, 4], targets = c(input$target_low, input$target_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all,
-                                main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+        reflim_result <- reflim(dat[, 4], targets = targets, n.min = reflim_n_min, plot.all = reflimR.plot.all,
+                                main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
     if (use_preinstalled_targets()) {
@@ -1584,10 +1590,10 @@ server <- function(input, output, session) {
       
       if(plot_choice == "VeRUS"){
         reflim_result <- reflim_VeRUS(dat[, 4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
-                                      main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                      main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
       if(plot_choice == "pU"){
         reflim_result <- reflim(dat[, 4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all,
-                                main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
     if(input$check_refineR) {
@@ -1600,20 +1606,20 @@ server <- function(input, output, session) {
       
       if(plot_choice == "VeRUS"){
         reflim_result <- reflim_VeRUS(dat[, 4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
-                                      main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                      main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
       if(plot_choice == "pU"){
         reflim_result <- reflim(dat[,4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all,
-                                main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
     if (!isTRUE(input$check_target) && !use_preinstalled_targets() && !isTRUE(input$check_refineR)) {
       
       if(plot_choice == "VeRUS"){
         reflim_result <- reflim_VeRUS(dat[, 4], n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
-                                      main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                      main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
       if(plot_choice == "pU"){
         reflim_result <- reflim(dat[, 4], n.min = reflim_n_min, plot.all = reflimR.plot.all,
-                                main = paste0("Reference limits for ", parameter_name), xlab = parameter_name)}
+                                main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
     reflim_result
@@ -1624,12 +1630,7 @@ server <- function(input, output, session) {
       }
     }
   })
-  
-  output$table <- DT::renderDataTable({
-    
-    DT::datatable(reflim_data(), caption = htmltools::tags$caption(style = 'caption-side: bottom; text-align: center;','Dataset'))
-  })
-  
+
   output$table_report <- DT::renderDataTable({ #Tab:reflimR
     
     report <- get_data_report()
@@ -1650,7 +1651,7 @@ server <- function(input, output, session) {
                               "m" = "Male",
                               "t" = "Female & Male")
       
-      
+
       if(input$lambda_type == "reflimR"){
         validate(need(
           is.logical(report$lognormal) && length(report$lognormal) == 1L && !is.na(report$lognormal),
@@ -1694,7 +1695,7 @@ server <- function(input, output, session) {
           report$limits[1:2], report$targets[1:2], lambda = lambda
         )$dev.lim
       }
-
+      
       table_report <- t(data.frame(
         "Sex and Age:" = paste0(converted_sex, " (", input$age_end[1], "-", input$age_end[2], ")"),
         "n:" = nrow(dat),
@@ -1702,7 +1703,7 @@ server <- function(input, output, session) {
         "Category:" = input$category,
         "Mean (sd):" = paste0(round(report$stats[1], 2), " (", round(report$stats[2], 2), ")"),
         "Lognormal Distribution:" = report$lognormal,
-        "Reference limit:" =  paste0(report$limits[1] , " - " , report$limits[2]),
+        "Reference intervals:" =  paste0(report$limits[1] , " - " , report$limits[2]),
         "Lower tolerance intervals (EL):" = paste0(report$limits[3], " - " , report$limits[4]),
         "Upper tolerance intervals (EL):" = paste0(report$limits[5], " - " , report$limits[6]),
         "Lower UM intervals:" = paste0(report_lower_VeRUS[1], " - " , report_lower_VeRUS[2]),
@@ -1732,7 +1733,7 @@ server <- function(input, output, session) {
                   options = list(dom = 'tB', pageLength = nrow(table_report),
                                  buttons = table_export_buttons("reflimR", enabled = has_valid_reference_limits(report))))
   })
-   
+
   refineR_done <- reactiveVal(FALSE)
   
   observeEvent(list(
@@ -1758,7 +1759,7 @@ server <- function(input, output, session) {
   output$plotrefineR <- renderPlot({ #Tab:refineR
     plot(fit_refineR(), xlab = parameter_display())
   })
-  
+
   output$refineR_checkbox_ui <- renderUI({ 
     checkboxInput(
       "check_refineR",
@@ -1766,7 +1767,7 @@ server <- function(input, output, session) {
       value = FALSE
     )
   })
-  
+
   output$table_report_refineR <- DT::renderDataTable({ #Tab:refineR
     
     table_refineR_original <- fit_refineR()
@@ -1781,16 +1782,16 @@ server <- function(input, output, session) {
     table_report <- t(data.frame(
       "Sex and Age:" = paste0(converted_sex, " (", input$age_end[1], "-", input$age_end[2], ")"),
       "Category:" = input$category,
-      "Reference limit:" =  paste0(round(table_refineR$PointEst[1], 3) , " - " , round(table_refineR$PointEst[2], 3)),
+      "Reference intervals:" =  paste0(round(table_refineR$PointEst[1], 3) , " - " , round(table_refineR$PointEst[2], 3)),
       "Lambda:" = table_refineR_original$Lambda,
       check.names = FALSE))
     colnames(table_report) <- parameter_name
-    
+
     DT::datatable(table_report, extensions = 'Buttons',
                   options = list(dom = 'tB', pageLength = 15,
                                  buttons = table_export_buttons("refineR", enabled = has_valid_reference_limits(list(limits = table_refineR$PointEst)))))
   })
-  
+
   mclust_plot_digits <- function(x) {
     x <- suppressWarnings(as.numeric(x))
     x <- x[is.finite(x) & x > 0]
@@ -1807,7 +1808,7 @@ server <- function(input, output, session) {
     }
     max(0, 2 - floor(log10(scale.ref)))
   }
-
+  
   mclust_plot_values <- function(x) {
     x <- suppressWarnings(as.numeric(x))
     x <- x[is.finite(x) & x > 0]
@@ -1816,7 +1817,7 @@ server <- function(input, output, session) {
       length(x) >= 2 && length(unique(x)) >= 2,
       "No usable data available for mclust. At least two different positive values are required."
     ))
-
+    
     iqr_value <- IQR(x)
     if (is.finite(iqr_value)) {
       trimmed_x <- x[x < (median(x) + 6 * iqr_value)]
@@ -1825,16 +1826,16 @@ server <- function(input, output, session) {
         "Not enough usable data remain for mclust after removing extreme values."
       ))
     }
-
+    
     x
   }
-
+  
   mclust_lognormal <- reactive({
     distribution <- input$mclust_distribution
     if (is.null(distribution)) {
       distribution <- "report"
     }
-
+    
     switch(
       distribution,
       "normal" = FALSE,
@@ -1850,13 +1851,13 @@ server <- function(input, output, session) {
       FALSE
     )
   })
-  
+
   mclust_n_clusters <- reactive({
     req(input$n_cluster)
     if (identical(input$n_cluster, "auto")) {
       return(mclust_cluster_counts)
     }
-
+    
     validate(
       need(
         input$n_cluster %in% as.character(mclust_cluster_counts),
@@ -1881,7 +1882,7 @@ server <- function(input, output, session) {
       selected = isolate(input$n_cluster)
     )
   }
-
+  
   output$plotmclust <- renderPlot({ #Tab:mclust
 
     # Clear the previous count before validating and fitting the current data.
@@ -1899,7 +1900,7 @@ server <- function(input, output, session) {
       invisible(fit)
     })
   })
-  
+
   output$plotmclustbic <- renderPlot({ #Tab:mclust
 
     withProgress(message = "mclust Calculation \u2026", {
@@ -1912,7 +1913,7 @@ server <- function(input, output, session) {
       plot(fit$BIC)
     })
   })
-  
+
   output$scatterplot <- renderPlot({ #Tab:Scatterplot
 
     dat <- reflim_data()
@@ -1925,7 +1926,7 @@ server <- function(input, output, session) {
       any(complete_rows),
       "No data available for the selected filters."
     ))
-
+    
     dat <- dat[complete_rows, , drop = FALSE]
     dat[, 2] <- age[complete_rows]
     dat[, 4] <- value[complete_rows]
@@ -1981,10 +1982,10 @@ server <- function(input, output, session) {
               at = count_max * 1.2, boxwex = count_max * 0.08,
               border = "gray25", col = "gray85")
     }
-
+    
   })
 
-  output$plot_age_boxplot <- renderPlot({ #Tab:Overview
+  output$plot_age_boxplot <- renderPlot({ #Tab:Plots
     dat <- reflim_data()
     values <- suppressWarnings(as.numeric(dat[, 4]))
     usable_rows <- is.finite(dat$Age) & is.finite(values) & dat$Sex %in% c("m", "f")
@@ -2003,7 +2004,7 @@ server <- function(input, output, session) {
     } else {
       group_width <- as.numeric(group_width)
     }
-
+    
     age_starts <- seq(floor(min(dat$Age) / group_width) * group_width,
                       floor(max(dat$Age) / group_width) * group_width, by = group_width)
     age_labels <- paste0(age_starts, "-<", age_starts + group_width)
@@ -2036,39 +2037,36 @@ server <- function(input, output, session) {
            legend = c(f = "Female", m = "Male")[sex_levels],
            fill = sex_colors, horiz = TRUE, bty = "n")
   })
-  
+
   zlog_table_data <- reactive({
     dat <- reflim_data()
-    report <- get_reflim_report()
-    limits <- report$limits[1:2]
-    validate(need(
-      length(limits) == 2L && all(is.finite(limits)) &&
-        limits[1] > 0 && limits[2] > limits[1],
-      "(zlog) No valid positive reference limits are available from reflimR. Please check the selected data and settings."
-    ))
+    # Keep the table available even when reference estimation fails.
+    report <- tryCatch(get_reflim_report(), error = function(e) NULL)
+    valid_limits <- has_valid_reference_limits(report)
+    limits <- if (valid_limits) report$limits[1:2] else c(NA_real_, NA_real_)
 
     # Calculate once per data/limit change, not once per displayed cell.
     zlog_values <- round(zlog(dat[[4]], limits[1], limits[2]), 2)
     dat$Age <- round(dat$Age, 3)
     cbind(dat,
-          RI = rep(paste0(limits[1], " - ", limits[2]), nrow(dat)),
+          RI = rep(if (valid_limits) paste0(limits[1], " - ", limits[2]) else NA_character_, nrow(dat)),
           zlog = zlog_values,
           .zlog_text_color = highzlogvalues(zlog_values),
           .zlog_background_color = zlogcolor(zlog_values))
   })
 
-  output$table_zlog <- DT::renderDataTable({ #Tab:zlog
+  output$table_zlog <- DT::renderDataTable({ #Tab:Table
     DT::datatable(
-      zlog_table_data(), rownames = FALSE, extensions = 'Buttons', class = 'cell-border',
+      zlog_table_data(), rownames = as.character(seq_len(nrow(zlog_table_data()))), extensions = 'Buttons', class = 'cell-border',
       options = list(
         dom = 'Blfrtip', pageLength = 15, deferRender = TRUE,
-        buttons = table_export_buttons("zlog", export_columns = 0:5),
+        buttons = table_export_buttons("zlog", export_columns = 0:6),
         # Hidden color columns travel with each server-side page. This avoids
         # embedding a full-dataset styleEqual lookup in the browser callback.
-        columnDefs = list(list(targets = 6:7, visible = FALSE, searchable = FALSE))
+        columnDefs = list(list(targets = 7:8, visible = FALSE, searchable = FALSE))
       ),
       caption = htmltools::tags$caption(style = 'caption-side: bottom; text-align: center;',
-                                       'Table: Dataset with the zlog values')
+                                       'Table: Dataset with reference intervals and zlog values')
     ) %>%
       DT::formatStyle(columns = 6, valueColumns = 7, color = DT::styleValue()) %>%
       DT::formatStyle(columns = 6, valueColumns = 8, backgroundColor = DT::styleValue())
@@ -2132,7 +2130,7 @@ server <- function(input, output, session) {
             "Interpretation of the upper limit (EL):" = report$interpretation[2],
             check.names = FALSE))
         }
-        
+
         colnames(df) <- col
         csv_path <- file.path(tmpdir, csv_names[[col]])
         write.csv(df, csv_path)
@@ -2146,7 +2144,7 @@ server <- function(input, output, session) {
     }
   )
   
-  output$download_zlogtable <- downloadHandler( #Tab:zlog
+  output$download_zlogtable <- downloadHandler( #Tab:Table
     filename = function() {
       paste("zlogValues_", Sys.Date(), ".csv", sep = "")
     },
@@ -2183,7 +2181,7 @@ server <- function(input, output, session) {
       }
     )
   })
-  
+
 }
 ####################################### Run the application #######################################
 shinyApp(ui = ui, server = server)

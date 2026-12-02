@@ -57,13 +57,13 @@ The left sidebar controls the laboratory parameter, category, sex and age range 
 
 The tabs provide the following functions:
 
-* **Input**: Upload a CSV, XLS or XLSX dataset, map the age and sex columns and the female/male values, or paste data into the editable table.
-* **Overview**: Inspect the relationship between age, sex and the selected laboratory parameter.
+* **Input**: Upload a CSV, XLS or XLSX dataset, map the age and sex columns and the female/male values, or paste data into the editable table. Review the resulting dataset in **Table**.
+* **Table**: Inspect, search, sort and export the filtered dataset with row numbers, its calculated reference interval (RI) and a zlog value for every result.
+* **Plots**: Inspect the relationship between age, sex and the selected laboratory parameter.
 * **reflimR**: Estimate a reference interval or verify selected target values with the `reflim()` function. The plot can display equivalence limits (EL) or uncertainty margins (UM).
 * **refineR**: Perform a follow-up indirect reference interval estimation. The resulting limits can be selected in the sidebar and re-verified with *reflimR*.
 * **mclust**: Examine the data with a Gaussian mixture model. The number of clusters can be selected automatically or entered manually, and the distribution can be set to normal, lognormal, or inherited from the reflimR report.
 * **rpart**: Explore additional stratification by age and sex using a regression tree.
-* **zlog**: Display the dataset together with its calculated reference interval and a zlog value for every result.
 
 If a yellow or red bar appears while verifying target values with *reflimR*, a follow-up analysis with *refineR* is recommended. If the newly estimated limits produce green indicators when re-verified, this suggests that the original target values may be unsuitable. If one or more indicators remain yellow or red, the data may be too challenging for indirect methods; the *mclust* tab can help investigate this further.
 
