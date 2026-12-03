@@ -1046,18 +1046,32 @@ server <- function(input, output, session) {
     selectInput("sex", "Select sex:", choices = choices, selected = selected_sex)
   })
 
-  preinstalled_targetvalues_available <- reactive({
+  demo_data_active <- reactive({
     identical(data_source(), "demo") &&
       !(isTRUE(input$show_table) && isTRUE(input$submit > 0))
   })
 
   output$preinstalled_targetvalues_available <- function(...) {
-    preinstalled_targetvalues_available()
+    demo_data_active()
   }
   outputOptions(output, "preinstalled_targetvalues_available", suspendWhenHidden = FALSE)
 
   use_preinstalled_targets <- reactive({
-    preinstalled_targetvalues_available() && isTRUE(input$check_targetvalues)
+    demo_data_active() && isTRUE(input$check_targetvalues)
+  })
+
+  demo_units <- c(ALB = "g/L", ALP = "U/L", ALT = "U/L", AST = "U/L",
+                  BIL = "\u00b5mol/L", CHE = "kU/L", CHOL = "mmol/L",
+                  CREA = "\u00b5mol/L", GGT = "U/L", PROT = "g/L")
+  observe({
+    unit <- ""
+    if (demo_data_active()) {
+      analyte <- input$parameter
+      if (!is.null(analyte) && analyte %in% names(demo_units)) {
+        unit <- demo_units[[analyte]]
+      }
+    }
+    updateTextInput(session, "parameter_units", value = unit)
   })
 
   # Create a reactive values to track the state of the checkboxes
@@ -1069,7 +1083,7 @@ server <- function(input, output, session) {
   
   # Observe changes in check_targetvalues and update the reactive value
   observeEvent(input$check_targetvalues, {
-    if (input$check_targetvalues && preinstalled_targetvalues_available()) {
+    if (input$check_targetvalues && demo_data_active()) {
       reactive_values$check_targetvalues <- TRUE
       reactive_values$check_target <- FALSE
       reactive_values$check_refineR <- FALSE
@@ -1078,8 +1092,8 @@ server <- function(input, output, session) {
     }
   })
 
-  observeEvent(preinstalled_targetvalues_available(), {
-    if (!preinstalled_targetvalues_available()) {
+  observeEvent(demo_data_active(), {
+    if (!demo_data_active()) {
       reactive_values$check_targetvalues <- FALSE
     }
   }, ignoreInit = FALSE)
@@ -1115,7 +1129,7 @@ server <- function(input, output, session) {
     updateCheckboxInput(session, "check_refineR", value = reactive_values$check_refineR)
     updateInputDisabled(
       "check_targetvalues",
-      !preinstalled_targetvalues_available() ||
+      !demo_data_active() ||
         (!isTRUE(reactive_values$check_targetvalues) &&
         (isTRUE(reactive_values$check_target) || isTRUE(reactive_values$check_refineR))
         )
@@ -1732,7 +1746,7 @@ server <- function(input, output, session) {
     DT::datatable(table_report, extensions = 'Buttons',
                   options = list(dom = 'tB', pageLength = nrow(table_report),
                                  buttons = table_export_buttons("reflimR", enabled = has_valid_reference_limits(report))))
-  })
+  }, server = FALSE)
 
   refineR_done <- reactiveVal(FALSE)
   
@@ -1790,7 +1804,7 @@ server <- function(input, output, session) {
     DT::datatable(table_report, extensions = 'Buttons',
                   options = list(dom = 'tB', pageLength = 15,
                                  buttons = table_export_buttons("refineR", enabled = has_valid_reference_limits(list(limits = table_refineR$PointEst)))))
-  })
+  }, server = FALSE)
 
   mclust_plot_digits <- function(x) {
     x <- suppressWarnings(as.numeric(x))
@@ -2048,7 +2062,7 @@ server <- function(input, output, session) {
     # Calculate once per data/limit change, not once per displayed cell.
     zlog_values <- round(zlog(dat[[4]], limits[1], limits[2]), 2)
     dat$Age <- round(dat$Age, 3)
-    cbind(dat,
+    cbind(Row = seq_len(nrow(dat)), dat,
           RI = rep(if (valid_limits) paste0(limits[1], " - ", limits[2]) else NA_character_, nrow(dat)),
           zlog = zlog_values,
           .zlog_text_color = highzlogvalues(zlog_values),
@@ -2057,7 +2071,7 @@ server <- function(input, output, session) {
 
   output$table_zlog <- DT::renderDataTable({ #Tab:Table
     DT::datatable(
-      zlog_table_data(), rownames = as.character(seq_len(nrow(zlog_table_data()))), extensions = 'Buttons', class = 'cell-border',
+      zlog_table_data(), rownames = FALSE, extensions = 'Buttons', class = 'cell-border',
       options = list(
         dom = 'Blfrtip', pageLength = 15, deferRender = TRUE,
         buttons = table_export_buttons("zlog", export_columns = 0:6),
@@ -2068,8 +2082,8 @@ server <- function(input, output, session) {
       caption = htmltools::tags$caption(style = 'caption-side: bottom; text-align: center;',
                                        'Table: Dataset with reference intervals and zlog values')
     ) %>%
-      DT::formatStyle(columns = 6, valueColumns = 7, color = DT::styleValue()) %>%
-      DT::formatStyle(columns = 6, valueColumns = 8, backgroundColor = DT::styleValue())
+      DT::formatStyle(columns = 7, valueColumns = 8, color = DT::styleValue()) %>%
+      DT::formatStyle(columns = 7, valueColumns = 9, backgroundColor = DT::styleValue())
   }, server = TRUE)
   
   output$download_ritable <- downloadHandler(
