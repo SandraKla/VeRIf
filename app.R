@@ -87,6 +87,11 @@ if ("shinydashboard" %in% rownames(installed.packages())) {
     install.packages("shinydashboard")
     library(shinydashboard)}
 
+if (!"updateOn" %in% names(formals(shiny::textInput)) ||
+    !"updateOn" %in% names(formals(shiny::numericInput))) {
+  stop("VeRIf requires shiny >= 1.11.0. Please update the shiny package.", call. = FALSE)
+}
+
 ####################################### Texts #####################################################
 
 source("functions/texts.R", encoding = "UTF-8")
@@ -97,98 +102,112 @@ ui <- dashboardPage(
   dashboardHeader(title = "VeRIf", titleWidth = 300),
   dashboardSidebar(
     width = 300,
-    sidebarMenu(
-      id = "sidebarid",
-      
-      uiOutput("parameters"),
-      div(
-        class = "analyte-label-inputs",
-        textInput(
-          "parameter_label",
-          "Laboratory analyte:",
-          value = "",
-          width = "100%"
+    tags$fieldset(
+      id = "analysis_sidebar_controls",
+      disabled = "disabled",
+      inert = "inert",
+      `aria-disabled` = "true",
+      sidebarMenu(
+        id = "sidebarid",
+
+        uiOutput("parameters"),
+        div(
+          class = "analyte-label-inputs",
+          textInput(
+            "parameter_label",
+            "Laboratory analyte:",
+            value = "",
+            width = "100%",
+            updateOn = "blur"
+          ),
+          textInput(
+            "parameter_units",
+            "Units:",
+            value = "",
+            width = "100%",
+            updateOn = "blur"
+          )
         ),
-        textInput(
-          "parameter_units",
-          "Units:",
-          value = "",
-          width = "100%"
-        )
-      ),
-      
-      sliderInput(
-        "age_end",
-        "Select age-range:",
-        min = 0,
-        max = 100,
-        value = c(0, 100)),
-      
-      uiOutput("sex_selection"),
-      uiOutput("category"),
-      
-      hr(),
-      
-      conditionalPanel(
-        condition = "output.preinstalled_targetvalues_available === true",
-        checkboxInput("check_targetvalues", "Load preinstalled target reference interval", value = FALSE)
-      ),
-      checkboxInput("check_target", "Target reference interval", value = FALSE),
-      
-      div(
-        class = "target-reference-interval",
-        numericInput(
-          "target_low",
-          "from",
-          value = "",
-          min = 0,
-          max = 10000,
-          width = "100%"
-        ),
-        
-        numericInput(
-          "target_upper",
-          "to",
-          value = "",
-          min = 0,
-          max = 10000,
-          width = "100%"
-        )
-      ), 
-      uiOutput("refineR_checkbox_ui"),
-      hr(),
-      
-      radioButtons(
-        "lambda_type",
-        "Select lambda source for tolerance intervals:",
-        choices = c(
-          "Lambda from reflimR" = "reflimR",
-          "Lambda from refineR" = "refineR",
-          "User defined lambda" = "user"
-        ),
-        selected = "reflimR"
-      ),
-      
-      conditionalPanel(
-        condition = "input.lambda_type == 'user'",
+
         sliderInput(
-          "lambda",
-          "Select lambda for UM:",
+          "age_end",
+          "Select age-range:",
           min = 0,
-          max = 1,
-          value = 0.5,
-          step = 0.01
-        )
-      ),
-      
-      hr()
+          max = 100,
+          value = c(0, 100)),
+
+        uiOutput("sex_selection"),
+        uiOutput("category"),
+
+        hr(),
+
+        checkboxInput("check_target", "Target reference interval", value = FALSE),
+
+        div(
+          class = "target-reference-interval",
+          tags$label("from", `for` = "target_low"),
+          numericInput(
+            "target_low",
+            NULL,
+            value = "",
+            min = 0,
+            max = 10000,
+            width = "100%",
+            updateOn = "blur"
+          ),
+
+          tags$label("to", `for` = "target_upper"),
+          numericInput(
+            "target_upper",
+            NULL,
+            value = "",
+            min = 0,
+            max = 10000,
+            width = "100%",
+            updateOn = "blur"
+          ),
+          actionButton("apply_targets", "Apply", class = "btn-primary btn-sm")
+        ),
+        uiOutput("target_apply_feedback"),
+        uiOutput("demo_target_hint"),
+        uiOutput("refineR_checkbox_ui"),
+        hr(),
+
+        radioButtons(
+          "lambda_type",
+          "Select lambda source for tolerance intervals:",
+          choices = c(
+            "Lambda from reflimR" = "reflimR",
+            "Lambda from refineR" = "refineR",
+            "User defined lambda" = "user"
+          ),
+          selected = "reflimR"
+        ),
+
+        conditionalPanel(
+          condition = "input.lambda_type == 'user'",
+          sliderInput(
+            "lambda",
+            "Select lambda for UM:",
+            min = 0,
+            max = 1,
+            value = 0.5,
+            step = 0.01
+          )
+        ),
+
+        hr()
+      )
     )
   ),
   
   dashboardBody(
     tags$head(
-      tags$link(rel = "stylesheet", type = "text/css", href = "input-availability.css"),
-      tags$script(src = "input-availability.js"),
+      tags$link(
+        rel = "stylesheet", type = "text/css",
+        href = paste0("input-availability.css?v=", unname(tools::md5sum("www/input-availability.css")))
+      ),
+      tags$script(src = paste0("input-availability.js?v=", unname(tools::md5sum("www/input-availability.js")))),
       tags$style(HTML("
         .shiny-input-disabled {
           opacity: 0.55;
@@ -213,20 +232,18 @@ ui <- dashboardPage(
         }
 
         .target-reference-interval {
-          display: flex;
-          gap: 10px;
+          display: grid;
+          grid-template-columns: auto minmax(68px, 1fr) auto minmax(68px, 1fr) auto;
+          align-items: center;
+          gap: 6px;
           padding: 0 15px;
           margin-bottom: 15px;
         }
 
-        .target-reference-interval .shiny-input-container {
-          display: flex;
-          align-items: center;
-          flex: 1 1 0;
-          gap: 6px;
+        section.sidebar .target-reference-interval .shiny-input-container {
           min-width: 0;
           padding: 0;
-          margin-bottom: 0;
+          margin: 0;
         }
 
         .target-reference-interval label {
@@ -236,7 +253,10 @@ ui <- dashboardPage(
         }
 
         .target-reference-interval input {
-          min-width: 0;
+          min-width: 68px;
+          width: 100%;
+          padding-left: 6px;
+          padding-right: 6px;
         }
       ")),
       tags$script(HTML("
@@ -273,6 +293,15 @@ ui <- dashboardPage(
                      actionButton("load_demo", "Load demo data", icon = icon("database"),
                                   class = "btn-success"),
                      helpText("Explore VeRIf with example data.")
+                   ),
+                   div(
+                     class = "demo-download-callout",
+                     div(
+                       class = "demo-data-actions",
+                       downloadButton("download_demo_data", "Download demo data", class = "btn-primary"),
+                       downloadButton("download_demo_targets", "Download target values", class = "btn-primary")
+                     ),
+                     helpText("Download the example data and target reference intervals as CSV.")
                    ),
                    
                    uiOutput("dataset_file"),
@@ -394,7 +423,7 @@ ui <- dashboardPage(
             fluidRow(
               
               column(
-                4,
+                3,
                 selectizeInput(
                   inputId = "n_cluster",
                   label = "Number of clusters:",
@@ -407,7 +436,7 @@ ui <- dashboardPage(
               ),
               
               column(
-                8,
+                5,
                 radioButtons(
                   inputId = "model_name",
                   label = "Univariate model for mclust:",
@@ -415,21 +444,18 @@ ui <- dashboardPage(
                   selected = "V",
                   inline = TRUE
                 )
-              )
-            ),
+              ),
 
-            fluidRow(
               column(
-                12,
+                4,
                 radioButtons(
                   inputId = "mclust_distribution",
                   label = "Distribution for mclust:",
                   choices = c(
-                    "From reflimR report" = "report",
                     "Normal" = "normal",
                     "Lognormal" = "lognormal"
                   ),
-                  selected = "report",
+                  selected = character(0),
                   inline = TRUE
                 )
               )
@@ -460,7 +486,27 @@ ui <- dashboardPage(
                     
                     p(rpart_text),
                     
-                    numericInput("tree_window_minsplit", "Minimum observations needed to split a node:", 20, min = 10, max = 100),
+                    fluidRow(
+                      column(
+                        7,
+                        tags$label("Minimum observations needed to split a node:",
+                                   `for` = "tree_window_minsplit", class = "control-label"),
+                        div(
+                          class = "rpart-minsplit-controls",
+                          numericInput("tree_window_minsplit", NULL,
+                                       20, min = 10, max = 100, width = "90px", updateOn = "blur"),
+                          actionButton("apply_tree_minsplit", "Apply", class = "btn-primary btn-sm")
+                        ),
+                        uiOutput("tree_minsplit_feedback")
+                      ),
+                      column(
+                        5,
+                        div(
+                          style = "margin-top: 25px;",
+                          checkboxInput("tree_include_category", "Include category in the regression tree", value = FALSE)
+                        )
+                      )
+                    ),
                     #numericInput("tree_window_cp", "rpart: Complexity parameter", 0.01, min = 0, max = 10),
                     withSpinner(plotOutput("tree_rpart", height = "70vh"))
                   )
@@ -520,14 +566,13 @@ server <- function(input, output, session) {
     }
   })
 
-  updateInputDisabled <- function(input_id, disabled) {
-    session$sendCustomMessage(
-      "setInputDisabled",
-      list(id = input_id, disabled = isTRUE(disabled))
-    )
-  }
-  
   data_source <- reactiveVal("empty")
+  demo_defaults_loaded <- reactiveVal(FALSE)
+  demo_target_auto_disabled <- reactiveVal(FALSE)
+  applied_targets <- reactiveVal(NULL)
+  target_apply_error <- reactiveVal(NULL)
+  applied_tree_minsplit <- reactiveVal(20)
+  tree_minsplit_error <- reactiveVal(NULL)
   
   observeEvent(input$dataset_file1, {
     data_source("uploaded")
@@ -541,9 +586,27 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$load_demo, {
+    demo_defaults_loaded(FALSE)
+    demo_target_auto_disabled(FALSE)
     data_source("demo")
     updateCheckboxInput(session, "show_table", value = FALSE)
-  })
+  }, priority = 200)
+
+  output$download_demo_data <- downloadHandler(
+    filename = function() "VeRIf_demo_data.csv",
+    contentType = "text/csv",
+    content = function(file) {
+      write.csv2(reflimR::livertests, file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+    }
+  )
+
+  output$download_demo_targets <- downloadHandler(
+    filename = function() "VeRIf_target_values.csv",
+    contentType = "text/csv",
+    content = function(file) {
+      write.csv2(reflimR::targetvalues, file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+    }
+  )
 
   dataset_input <- reactive({
     if (identical(data_source(), "uploaded")) {
@@ -1051,13 +1114,39 @@ server <- function(input, output, session) {
       !(isTRUE(input$show_table) && isTRUE(input$submit > 0))
   })
 
-  output$preinstalled_targetvalues_available <- function(...) {
-    demo_data_active()
-  }
-  outputOptions(output, "preinstalled_targetvalues_available", suspendWhenHidden = FALSE)
+  demo_target_limits <- reactive({
+    if (!demo_data_active() || is.null(input$parameter) || is.null(input$sex)) return(NULL)
 
-  use_preinstalled_targets <- reactive({
-    demo_data_active() && isTRUE(input$check_targetvalues)
+    targets <- reflimR::targetvalues
+    target <- targets[targets$analyte == input$parameter, , drop = FALSE]
+    if (nrow(target) != 1L) return(NULL)
+
+    female_limits <- c(target$ll.female, target$ul.female)
+    male_limits <- c(target$ll.male, target$ul.male)
+    limits <- switch(
+      input$sex,
+      "f" = female_limits,
+      "m" = male_limits,
+      "t" = if (identical(female_limits, male_limits)) female_limits else NULL,
+      NULL
+    )
+    if (length(limits) != 2L || !all(is.finite(limits)) ||
+        limits[1] <= 0 || limits[2] <= limits[1]) return(NULL)
+
+    limits
+  })
+
+  output$demo_target_hint <- renderUI({
+    if (!demo_data_active()) return(NULL)
+    req(input$parameter, input$sex)
+    if (!is.null(demo_target_limits())) return(NULL)
+    if (!is.null(tryCatch(draft_targets(), error = function(error) NULL))) return(NULL)
+
+    helpText(if (identical(input$sex, "t")) {
+      "Choose Female or Male for demo limits, or enter your own."
+    } else {
+      "No demo limits are available. Enter your own limits."
+    })
   })
 
   demo_units <- c(ALB = "g/L", ALP = "U/L", ALT = "U/L", AST = "U/L",
@@ -1076,33 +1165,113 @@ server <- function(input, output, session) {
 
   # Create a reactive values to track the state of the checkboxes
   reactive_values <- reactiveValues(
-    check_targetvalues = FALSE,
     check_target = FALSE,
     check_refineR = FALSE
   )
-  
-  # Observe changes in check_targetvalues and update the reactive value
-  observeEvent(input$check_targetvalues, {
-    if (input$check_targetvalues && demo_data_active()) {
-      reactive_values$check_targetvalues <- TRUE
-      reactive_values$check_target <- FALSE
-      reactive_values$check_refineR <- FALSE
-    } else {
-      reactive_values$check_targetvalues <- FALSE
+
+  observeEvent(input$apply_targets, {
+    targets <- tryCatch(draft_targets(), error = function(error) {
+      target_apply_error(conditionMessage(error))
+      NULL
+    })
+    if (is.null(targets)) return()
+
+    change_target_mode <- !isTRUE(input$check_target) || isTRUE(input$check_refineR)
+    if (change_target_mode) {
+      freezeReactiveValue(input, "check_target")
+      freezeReactiveValue(input, "check_refineR")
+    }
+    target_apply_error(NULL)
+    applied_targets(targets)
+    demo_target_auto_disabled(FALSE)
+    reactive_values$check_target <- TRUE
+    reactive_values$check_refineR <- FALSE
+    if (change_target_mode) {
+      updateCheckboxInput(session, "check_target", value = TRUE)
+      updateCheckboxInput(session, "check_refineR", value = FALSE)
     }
   })
 
-  observeEvent(demo_data_active(), {
-    if (!demo_data_active()) {
-      reactive_values$check_targetvalues <- FALSE
+  output$target_apply_feedback <- renderUI({
+    error <- target_apply_error()
+    if (is.null(error)) return(NULL)
+    tags$p(class = "help-block target-apply-error", role = "alert", error)
+  })
+
+  observeEvent(input$apply_tree_minsplit, {
+    value <- input$tree_window_minsplit
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 10 || value > 100 || value != floor(value)) {
+      tree_minsplit_error("Enter a whole number between 10 and 100.")
+      return()
     }
-  }, ignoreInit = FALSE)
+    tree_minsplit_error(NULL)
+    applied_tree_minsplit(as.numeric(value))
+  })
+
+  output$tree_minsplit_feedback <- renderUI({
+    error <- tree_minsplit_error()
+    if (is.null(error)) return(NULL)
+    tags$p(class = "help-block rpart-minsplit-error", role = "alert", error)
+  })
+
+  # Apply demo defaults only when the source, analyte or sex changes.
+  observeEvent(list(demo_data_active(), input$parameter, input$sex, input$load_demo), {
+    if (!demo_data_active()) {
+      demo_target_auto_disabled(FALSE)
+      if (isTRUE(demo_defaults_loaded())) {
+        demo_defaults_loaded(FALSE)
+        applied_targets(NULL)
+        target_apply_error(NULL)
+        freezeReactiveValue(input, "target_low")
+        freezeReactiveValue(input, "target_upper")
+        freezeReactiveValue(input, "check_target")
+        updateNumericInput(session, "target_low", value = NA_real_)
+        updateNumericInput(session, "target_upper", value = NA_real_)
+        reactive_values$check_target <- FALSE
+        updateCheckboxInput(session, "check_target", value = FALSE)
+      }
+      return()
+    }
+
+    req(input$parameter, input$sex)
+    if (!input$parameter %in% reflimR::targetvalues$analyte) return()
+    limits <- demo_target_limits()
+    applied_targets(limits)
+    target_apply_error(NULL)
+    freezeReactiveValue(input, "target_low")
+    freezeReactiveValue(input, "target_upper")
+    updateNumericInput(session, "target_low", value = if (is.null(limits)) NA_real_ else limits[1])
+    updateNumericInput(session, "target_upper", value = if (is.null(limits)) NA_real_ else limits[2])
+
+    first_demo_selection <- !isTRUE(demo_defaults_loaded())
+    if (first_demo_selection) {
+      demo_defaults_loaded(TRUE)
+      freezeReactiveValue(input, "check_refineR")
+      reactive_values$check_refineR <- FALSE
+      updateCheckboxInput(session, "check_refineR", value = FALSE)
+    }
+
+    if (is.null(limits)) {
+      if (first_demo_selection || isTRUE(reactive_values$check_target)) {
+        demo_target_auto_disabled(TRUE)
+      }
+      freezeReactiveValue(input, "check_target")
+      reactive_values$check_target <- FALSE
+      updateCheckboxInput(session, "check_target", value = FALSE)
+    } else if (first_demo_selection || isTRUE(demo_target_auto_disabled())) {
+      demo_target_auto_disabled(FALSE)
+      freezeReactiveValue(input, "check_target")
+      reactive_values$check_target <- TRUE
+      updateCheckboxInput(session, "check_target", value = TRUE)
+    }
+  }, ignoreNULL = FALSE, priority = 100)
   
   # Observe changes in check_target and update the reactive value
   observeEvent(input$check_target, {
     if (input$check_target) {
+      demo_target_auto_disabled(FALSE)
       reactive_values$check_target <- TRUE
-      reactive_values$check_targetvalues <- FALSE
       reactive_values$check_refineR <- FALSE
     } else {
       reactive_values$check_target <- FALSE
@@ -1112,11 +1281,19 @@ server <- function(input, output, session) {
   # Observe changes in check_refineR and update the reactive value
   observeEvent(input$check_refineR, {
     if (input$check_refineR) {
+      demo_target_auto_disabled(FALSE)
       reactive_values$check_refineR <- TRUE
-      reactive_values$check_targetvalues <- FALSE
       reactive_values$check_target <- FALSE
       updateTabsetPanel(session, "analysis_tab", selected = "reflimR")
       updateTabsetPanel(session, "results_tab", selected = "reflimR Results")
+      tryCatch(fit_refineR(), error = function(error) {
+        if (!inherits(error, "shiny.silent.error")) {
+          showNotification(
+            "(refineR) The calculation could not be completed. Please check the selected data.",
+            type = "error"
+          )
+        }
+      })
     } else {
       reactive_values$check_refineR <- FALSE
     }
@@ -1124,16 +1301,8 @@ server <- function(input, output, session) {
 
   # Update the checkboxes based on the reactive value
   observe({
-    updateCheckboxInput(session, "check_targetvalues", value = reactive_values$check_targetvalues)
     updateCheckboxInput(session, "check_target", value = reactive_values$check_target)
     updateCheckboxInput(session, "check_refineR", value = reactive_values$check_refineR)
-    updateInputDisabled(
-      "check_targetvalues",
-      !demo_data_active() ||
-        (!isTRUE(reactive_values$check_targetvalues) &&
-        (isTRUE(reactive_values$check_target) || isTRUE(reactive_values$check_refineR))
-        )
-    )
   })
 
   observeEvent(input$submit, {
@@ -1308,7 +1477,7 @@ server <- function(input, output, session) {
     reflim_with_warnings(dat[, 4], n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
   })
 
-  custom_targets <- reactive({
+  draft_targets <- reactive({
     lower <- input$target_low
     upper <- input$target_upper
     validate(need(
@@ -1324,13 +1493,19 @@ server <- function(input, output, session) {
     c(lower, upper)
   })
 
+  custom_targets <- reactive({
+    targets <- applied_targets()
+    validate(need(!is.null(targets), "(reflim) Enter both target limits and click Apply."))
+    targets
+  })
+
   get_data_report <- reactive({
     
     dat <- reflim_data()
     validate(need(nrow(dat) > 39,
                   paste0("(reflim) n = ", nrow(dat), ". The absolute minimum for reference limit estimation is 40.")))
 
-    if (!isTRUE(input$check_target) && !use_preinstalled_targets() && !isTRUE(input$check_refineR)) {
+    if (!isTRUE(input$check_target) && !isTRUE(input$check_refineR)) {
       reflim_text <- get_reflim_report()
     }
     
@@ -1339,41 +1514,7 @@ server <- function(input, output, session) {
       reflim_text <- reflim_with_warnings(dat[, 4], targets = targets, n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
     }
     
-    if (use_preinstalled_targets()) {
-      
-      validate(
-        need(
-          input$sex != "t" || input$parameter %in% c("ALB", "BIL", "PROT"),
-          "(reflim) The reference intervals are sex-specific. Please select a sex."
-        )
-      )
-      
-      targets <- reflimR::targetvalues
-      targets_values <- targets[targets$analyte == input$parameter, ]
-      
-      if (input$sex == "m") {
-        targetvalues_low <-  targets_values[, 5]
-        targetvalues_upper <- targets_values[, 6]
-      }
-      if (input$sex == "f") {
-        targetvalues_low <- targets_values[, 3]
-        targetvalues_upper <- targets_values[, 4]
-      }
-      if (input$sex == "t") {
-        targetvalues_low <- targets_values[, 3]
-        targetvalues_upper <- targets_values[, 4]
-      }
-      
-      validate(need(nrow(targets_values) > 0, 
-                    "(reflim) There are no preloaded target reference interval for this parameter!"))
-      
-      reflim_text <- reflim_with_warnings(dat[,4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = FALSE, plot.it = FALSE)
-    }
-    
     if(input$check_refineR) {
-      
-      validate(need(refineR_done(),"(refineR) Please perform the refineR calculation first."))
-      
       table_refineR <- getRI(fit_refineR())
       targetvalues_low <- table_refineR$PointEst[1]
       targetvalues_upper <- table_refineR$PointEst[2]
@@ -1486,10 +1627,19 @@ server <- function(input, output, session) {
     if (nlevels(dat$Sex) > 1) {
       predictors <- c(predictors, "Sex")
     }
+
+    if (isTRUE(input$tree_include_category)) {
+      categories <- as.character(dat$Category)
+      categories[is.na(categories) | !nzchar(trimws(categories))] <- NA_character_
+      dat$Category <- factor(categories)
+      if (nlevels(dat$Category) > 1) {
+        predictors <- c(predictors, "Category")
+      }
+    }
     
     validate(need(
       length(predictors) > 0,
-      "(rpart) Age and sex do not contain enough variation for a tree."
+      "(rpart) The selected predictors do not contain enough variation for a tree."
     ))
     
     list(
@@ -1507,13 +1657,7 @@ server <- function(input, output, session) {
     on.exit(progress$close(), add = TRUE)
     progress$set(message = "Calculate decision tree...", detail = "", value = 2)
     
-    validate(
-      need(!(input$tree_window_minsplit == 0 || input$tree_window_minsplit == "" || is.na(input$tree_window_minsplit)),
-        "Please provide a valid minimum observations value."
-      )
-    )
-
-    tree_minsplit <- as.numeric(input$tree_window_minsplit)
+    tree_minsplit <- applied_tree_minsplit()
     
     tree_cp <- 0.01
     quoted_response_name <- deparse(as.name(tree_input$response_name), backtick = TRUE)
@@ -1575,45 +1719,7 @@ server <- function(input, output, session) {
                                 main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
-    if (use_preinstalled_targets()) {
-      validate(
-        need(
-          input$sex != "t" || input$parameter %in% c("ALB", "BIL", "PROT"),
-          "(reflim) The reference intervals are sex-specific. Please select a sex."
-        )
-      )
-      
-      targets <- reflimR::targetvalues
-      targets_values <- targets[targets$analyte == input$parameter,]
-      
-      if (input$sex == "m") {
-        targetvalues_low <-  targets_values[, 5]
-        targetvalues_upper <- targets_values[, 6]
-      }
-      if (input$sex == "f") {
-        targetvalues_low <- targets_values[, 3]
-        targetvalues_upper <- targets_values[, 4]
-      }
-      if (input$sex == "t") {
-        targetvalues_low <- targets_values[, 3]
-        targetvalues_upper <- targets_values[, 4]
-      }
-      
-      validate(need(nrow(targets_values) > 0, 
-                    "(reflim) There are no preloaded target reference interval for this parameter!"))
-      
-      if(plot_choice == "VeRUS"){
-        reflim_result <- reflim_VeRUS(dat[, 4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
-                                      main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
-      if(plot_choice == "pU"){
-        reflim_result <- reflim(dat[, 4], targets = c(targetvalues_low, targetvalues_upper), n.min = reflim_n_min, plot.all = reflimR.plot.all,
-                                main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
-    }
-    
     if(input$check_refineR) {
-      
-      validate(need(refineR_done(), "(refineR) Please perform the refineR calculation first."))
-      
       table_refineR <- getRI(fit_refineR())
       targetvalues_low <- table_refineR$PointEst[1]
       targetvalues_upper <- table_refineR$PointEst[2]
@@ -1626,7 +1732,7 @@ server <- function(input, output, session) {
                                 main = paste0("Reference intervals for ", parameter_name), xlab = parameter_name)}
     }
     
-    if (!isTRUE(input$check_target) && !use_preinstalled_targets() && !isTRUE(input$check_refineR)) {
+    if (!isTRUE(input$check_target) && !isTRUE(input$check_refineR)) {
       
       if(plot_choice == "VeRUS"){
         reflim_result <- reflim_VeRUS(dat[, 4], n.min = reflim_n_min, plot.all = reflimR.plot.all, lambda = lambda,
@@ -1749,7 +1855,8 @@ server <- function(input, output, session) {
   }, server = FALSE)
 
   refineR_done <- reactiveVal(FALSE)
-  
+
+  # Invalidate the completion flag before dependent outputs calculate a new fit.
   observeEvent(list(
     data_source(),
     input$parameter,
@@ -1768,7 +1875,7 @@ server <- function(input, output, session) {
     input$upload_male_value
   ), { 
     refineR_done(FALSE)
-  }, ignoreInit = TRUE)
+  }, ignoreInit = TRUE, priority = 100)
   
   output$plotrefineR <- renderPlot({ #Tab:refineR
     plot(fit_refineR(), xlab = parameter_display())
@@ -1844,26 +1951,22 @@ server <- function(input, output, session) {
     x
   }
   
-  mclust_lognormal <- reactive({
-    distribution <- input$mclust_distribution
-    if (is.null(distribution)) {
-      distribution <- "report"
-    }
-    
-    switch(
-      distribution,
-      "normal" = FALSE,
-      "lognormal" = TRUE,
-      "report" = {
-        report <- get_reflim_report()
-        validate(need(
-          length(report$lognormal) == 1 && !is.na(report$lognormal),
-          "The distribution could not be determined from the reflimR report."
-        ))
-        isTRUE(report$lognormal)
-      },
-      FALSE
+  observeEvent(tryCatch(get_reflim_report(), error = function(error) NULL), {
+    report <- get_reflim_report()
+    validate(need(
+      is.logical(report$lognormal) && length(report$lognormal) == 1L && !is.na(report$lognormal),
+      "The distribution could not be determined by reflimR."
+    ))
+    freezeReactiveValue(input, "mclust_distribution")
+    updateRadioButtons(
+      session, "mclust_distribution",
+      selected = if (isTRUE(report$lognormal)) "lognormal" else "normal"
     )
+  })
+
+  mclust_lognormal <- reactive({
+    req(input$mclust_distribution %in% c("normal", "lognormal"))
+    identical(input$mclust_distribution, "lognormal")
   })
 
   mclust_n_clusters <- reactive({
@@ -2185,7 +2288,7 @@ server <- function(input, output, session) {
       roundint = FALSE,
       # Forced yes/no labels fail in rpart.plot for trees without splits.
       yesno = if (nrow(tree_fit$frame) > 1L) 2 else 0,
-      main = paste("Regression tree:", tree_formula),
+      main = paste0("Regression tree (minsplit = ", tree_fit$control$minsplit, "): ", tree_formula),
       
       node.fun = function(x, labs, digits, varlen) {
         paste0(

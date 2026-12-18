@@ -1,15 +1,44 @@
-.demo-data-callout {
+.demo-data-callout,
+.demo-download-callout {
   padding: 14px 16px;
-  margin: 16px 0 22px;
-  background: #edf7ef;
-  border: 1px solid #b8d9bf;
-  border-left: 4px solid #39884b;
+  border: 1px solid;
+  border-left-width: 4px;
   border-radius: 4px;
+}
+
+.demo-data-callout {
+  margin: 16px 0 12px;
+  background: #edf7ef;
+  border-color: #b8d9bf;
+  border-left-color: #39884b;
 }
 
 .demo-data-callout .help-block {
   margin-bottom: 0;
   color: #355d3e;
+}
+
+.demo-download-callout {
+  margin: 0 0 22px;
+  background: #edf3f8;
+  border-color: #bfd1df;
+  border-left-color: #4b7395;
+}
+
+.demo-download-callout .help-block {
+  margin-bottom: 0;
+  color: #415f77;
+}
+
+.demo-data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-data-actions .btn {
+  white-space: normal;
 }
 
 .demo-data-callout .btn-success {
@@ -23,8 +52,106 @@
   background-color: #2e6f3d;
 }
 
+.demo-download-callout .btn-primary {
+  color: #fff;
+  background-color: #4b7395;
+  border-color: #416583;
+}
+
+.demo-download-callout .btn-primary:hover,
+.demo-download-callout .btn-primary:focus,
+.demo-download-callout .btn-primary:active {
+  color: #fff;
+  background-color: #3e617e;
+  border-color: #35536b;
+}
+
+.demo-download-callout .btn-primary:focus {
+  outline: 2px solid #35536b;
+  outline-offset: 2px;
+}
+
+.rpart-minsplit-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.rpart-minsplit-controls .shiny-input-container {
+  flex: 0 0 90px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.rpart-minsplit-controls .btn {
+  flex: 0 0 auto;
+}
+
+section.sidebar #apply_targets,
+.rpart-minsplit-controls #apply_tree_minsplit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  height: 34px;
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.rpart-minsplit-error {
+  color: #a12924;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  margin: 0 0 15px;
+}
+
+#demo_target_hint,
+#target_apply_feedback {
+  width: 100%;
+  max-width: 100%;
+  padding: 0 15px;
+  box-sizing: border-box;
+}
+
+#demo_target_hint .help-block {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #ced9df;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0 0 15px;
+}
+
+#target_apply_feedback .target-apply-error {
+  color: #ffd0c9;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 0 0 15px;
+}
+
 #downloads_unavailable[hidden] {
   display: none;
+}
+
+#analysis_sidebar_controls {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+#analysis_sidebar_controls:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+body:not(.verif-data-ready) .main-sidebar {
+  cursor: not-allowed;
 }
 
 /* Also cover the initial page before Shiny connects. */

@@ -4,34 +4,62 @@
 
 #' Gaussian mixture modelling for the verification of reference intervals
 #'
-#' @param x Numeric vector of positive laboratory values without missing values.
-#'   The length of \code{x} should be at least 200 observations.
-#' @param lognormal Logical; if \code{TRUE}, a lognormal transformation is applied
-#'   before clustering. Default is \code{FALSE}.
-#' @param remove.extremes Remove extremes
-#' @param targets Optional numeric vector specifying target values. Default is \code{NULL}.
-#' @param plot.it Logical; if \code{TRUE}, diagnostic plots are generated.
+#' Fits a univariate Gaussian mixture using \code{Mclust()} and calculates the
+#' 2.5th and 97.5th percentiles for each component on the original measurement
+#' scale. The \code{mclust} package must be attached before calling this function.
+#'
+#' @param x Numeric vector of finite laboratory values. Missing and non-positive
+#'   values are removed. At least 200 usable observations are recommended.
+#' @param lognormal Required logical; if \code{TRUE}, clustering uses
+#'   \code{log(x)} and component limits are back-transformed. If \code{FALSE},
+#'   clustering uses the original values. There is no default.
+#' @param remove.extremes Required logical; if \code{TRUE}, only values strictly
+#'   below \code{median(x) + 6 * IQR(x)} are retained before fitting.
+#' @param targets Optional numeric vector of length two containing lower and
+#'   upper target limits to mark in the plot. These do not affect the fit.
+#'   Default is \code{NULL}.
+#' @param plot.it Logical; if \code{TRUE}, draws the histogram and mixture curves.
 #'   Default is \code{TRUE}.
 #' @param add.boxplot Logical; if \code{TRUE}, a boxplot is added to the histogram.
 #'   Default is \code{TRUE}.
-#' @param plot.legend Logical; if \code{TRUE}, a legend is added to the plot.
-#'   Default is \code{TRUE}.
+#' @param plot.legend Logical; if \code{TRUE}, adds component limits and
+#'   percentages to the plot legend. Default is \code{TRUE}.
 #' @param pos.legend Character string specifying the legend position, passed to
 #'   \code{legend()}. Default is \code{"topright"}.
-#' @param plot.bic Logical; if \code{TRUE}, the Bayesian Information Criterion (BIC)
-#'   is plotted for model comparison. Default is \code{FALSE}.
-#' @param main Character string specifying the main title of the plot.
-#' @param xlab Character string specifying the x-axis label.
-#' @param hist.bins Integer; number of bins used for the histogram.
-#'   Default is 50.
-#' @param model Character string specifying the variance model used for clustering.
-#'   If \code{NULL}, the model is selected automatically. Possible values include
-#'   \code{"E"} (equal variance) and \code{"V"} (variable variance).
-#' @param n.cluster Integer or integer vector specifying the number of clusters.
-#'   If \code{NULL}, the optimal number of clusters is selected automatically.
-#' @param apply.rounding Logical; if \code{TRUE}, results are rounded.
-#'   Default is \code{TRUE}.
-#' @param digits Integer specifying the number of decimal places used for rounding.
+#' @param plot.bic Logical; if \code{TRUE} and \code{plot.it = TRUE}, also plots
+#'   the Bayesian Information Criterion (BIC). Default is \code{FALSE}.
+#' @param xlim Optional numeric vector of length two specifying the histogram's
+#'   x-axis limits. Default is \code{NULL}, using the retained data range.
+#' @param ylim Optional numeric vector of length two specifying the histogram's
+#'   y-axis limits. Default is \code{NULL}, using the estimated density height.
+#' @param main Character string specifying the plot title. Default is \code{""}.
+#' @param xlab Character string specifying the x-axis label. Default is \code{""}.
+#' @param hist.bins Integer giving the number of equally spaced histogram
+#'   breakpoints when more than 200 values remain. Otherwise, Sturges' rule is
+#'   used. Default is \code{50}.
+#' @param model Optional variance model passed to \code{Mclust()}, for example
+#'   \code{"E"} for equal or \code{"V"} for variable component variances.
+#'   Default is \code{NULL}, allowing model selection by \code{Mclust()}.
+#' @param n.cluster Optional integer or integer vector of candidate component
+#'   counts passed as \code{G} to \code{Mclust()}. Default is \code{NULL}, using
+#'   that function's candidate counts and BIC selection.
+#' @param apply.rounding Logical; if \code{TRUE}, rounds component limits to
+#'   \code{digits} decimal places. Default is \code{TRUE}. Component percentages
+#'   and distribution parameters are always rounded separately.
+#' @param digits Optional integer giving the decimal places for component limits
+#'   and their legend labels. Default is \code{NULL}, deriving the precision from
+#'   the median of the values used for clustering, on the log scale if requested.
+#'
+#' @return A named list with elements:
+#' \describe{
+#'   \item{n.cluster}{Selected component count, or text identifying the selected
+#'     count and supplied candidates, wrapped in \code{noquote()}.}
+#'   \item{stats}{Data frame with component limits \code{ll} and \code{ul},
+#'     percentages, and \code{mean}/\code{sd} or \code{meanlog}/\code{sdlog}.}
+#'   \item{y.max}{Height used to position plot annotations, or \code{NULL} when
+#'     \code{plot.it = FALSE}.}
+#'   \item{BIC}{BIC results returned by \code{Mclust()}.}
+#' }
 lab_mclust <- function(x, lognormal, remove.extremes, 
                        targets = NULL,
                        plot.it = TRUE, add.boxplot = TRUE, 
@@ -160,12 +188,19 @@ lab_mclust <- function(x, lognormal, remove.extremes,
               BIC = mc$BIC))
 }
 
-#' Computes the standard Box-Cox transformation.
+#' Apply the standard Box-Cox transformation
 #'
-#' @param x Data to be transformed.
-#' @param lambda The parameter of the Box-Cox transformation.
+#' Uses \code{log(x)} when \code{lambda = 0} and
+#' \code{(x^lambda - 1) / lambda} otherwise. The transformation domain is not
+#' checked by this helper.
 #'
-#' @return The Box-Cox transformed data.
+#' @param x Numeric vector of positive values to transform.
+#' @param lambda Numeric scalar specifying the Box-Cox power parameter.
+#'   Default is \code{1}.
+#'
+#' @return Numeric vector of transformed values, with the same length as
+#'   \code{x}. Missing or out-of-domain values follow the usual R arithmetic
+#'   behaviour.
 box.cox.trans <- function(x,lambda=1){
   if (lambda==0){
     return(log(x))
@@ -174,12 +209,18 @@ box.cox.trans <- function(x,lambda=1){
   }
 }
 
-#' Computes the standard inverse Box-Cox transformation.
+#' Apply the inverse Box-Cox transformation
 #'
-#' @param x Data to be transformed.
-#' @param lambda The parameter of the (inverse) Box-Cox transformation.
+#' Uses \code{exp(x)} when \code{lambda = 0} and
+#' \code{(x * lambda + 1)^(1 / lambda)} otherwise. Inputs must lie in the
+#' real-valued inverse transformation's domain; this helper does not validate it.
 #'
-#' @return The inverse Box-Cox transformed data.
+#' @param x Numeric vector of values on the Box-Cox transformed scale.
+#' @param lambda Numeric scalar specifying the Box-Cox power parameter used for
+#'   the forward transformation. Default is \code{1}.
+#'
+#' @return Numeric vector on the original scale, with the same length as
+#'   \code{x}. Invalid arithmetic can produce non-finite values.
 box.cox.inv.trans <- function(x,lambda=1){
   if (lambda==0){
     return(exp(x))
@@ -188,28 +229,38 @@ box.cox.inv.trans <- function(x,lambda=1){
   }
 }
 
-#' Computes a normal-approximation confidence interval for a quantile.
+#' Approximate a standard-normal quantile confidence interval
 #'
-#' @param p The target quantile (probability), e.g. 0.975.
-#' @param alpha Significance level for the confidence interval.
-#' @param n Sample size.
+#' Calculates a symmetric normal-approximation interval around
+#' \code{qnorm(p)} for a given sample size.
 #'
-#' @return A numeric vector of length 2 containing the lower and upper
-#'   bounds of the confidence interval for the quantile.
+#' @param p Numeric scalar strictly between zero and one specifying the quantile
+#'   probability. Default is \code{0.975}.
+#' @param alpha Numeric scalar strictly between zero and one specifying the
+#'   significance level. Default is \code{0.1}, giving a 90 percent interval.
+#' @param n Positive numeric scalar specifying the sample size.
+#'   Default is \code{120}.
+#'
+#' @return Numeric vector of length two containing the lower and upper confidence
+#'   bounds on the standard-normal scale.
 i.norm <- function(p=0.975,alpha=0.1,n=120){
   half.width <- abs(qnorm(alpha/2)*sqrt(p*(1-p))/(dnorm(qnorm(p))*sqrt(n)))
   centre.point <- qnorm(p)
   return(c(centre.point-half.width,centre.point+half.width))
 }
 
-#' Transforms lower and upper limits using the Box-Cox transformation.
+#' Transform lower and upper limits to a Box-Cox scale
 #'
-#' @param ll Lower limit.
-#' @param ul Upper limit.
-#' @param lambda Parameter of the Box-Cox transformation.
+#' Applies \code{box.cox.trans()} separately to both limits. Despite its name,
+#' this helper does not estimate a mean or standard deviation.
 #'
-#' @return A numeric vector containing the transformed lower and upper
-#'   limits.
+#' @param ll Positive numeric lower limit.
+#' @param ul Positive numeric upper limit.
+#' @param lambda Numeric scalar specifying the Box-Cox power parameter.
+#'   Default is \code{0}, using natural logarithms.
+#'
+#' @return Named list with \code{lower} and \code{upper}, containing the
+#'   transformed lower and upper limits respectively.
 compute.mu.sigma <- function(ll,ul,lambda=0){
   ll.t <- box.cox.trans(ll,lambda=lambda)
   ul.t <- box.cox.trans(ul,lambda=lambda)
@@ -217,27 +268,33 @@ compute.mu.sigma <- function(ll,ul,lambda=0){
   return(list(lower = ll.t, upper = ul.t))
 }
 
-#' Computes VeRUS-type confidence limits based on a Box-Cox transformed scale.
+#' Calculate VeRUS uncertainty margins on a Box-Cox scale
 #'
-#' The function transforms the provided lower and upper limits to a Box-Cox
-#' scale, estimates the corresponding normal mean and standard deviation,
-#' constructs normal-approximation confidence intervals for selected
-#' quantiles, and transforms the results back to the original scale.
+#' Treats the supplied limits as the 2.5th and 97.5th percentiles, estimates the
+#' corresponding normal mean and standard deviation after transformation, and
+#' back-transforms quantile confidence bounds to the original scale. Inputs and
+#' the inverse transformation's domain are not validated by this helper.
 #'
-#' @param ll Lower limit.
-#' @param ul Upper limit.
-#' @param lambda Parameter of the Box-Cox transformation.
-#' @param delta Optional shift added after back-transformation.
-#' @param p Numeric vector of probabilities for the lower and upper quantiles.
-#' @param alpha Significance level for the confidence intervals.
-#' @param n Sample size.
+#' @param ll Positive numeric scalar specifying the lower reference limit.
+#' @param ul Positive numeric scalar greater than \code{ll}, specifying the upper
+#'   reference limit.
+#' @param lambda Required numeric scalar specifying the Box-Cox power parameter;
+#'   \code{0} uses a logarithmic transformation.
+#' @param delta Numeric scalar added to all bounds after back-transformation.
+#'   Default is \code{0}.
+#' @param p Numeric vector of length two specifying the probabilities whose
+#'   confidence bounds are calculated. Default is \code{c(0.025, 0.975)}.
+#' @param alpha Numeric scalar specifying the significance level of the quantile
+#'   confidence intervals. Default is \code{0.1}, giving 90 percent intervals.
+#' @param n Positive numeric scalar specifying the sample size used in the
+#'   approximation. Default is \code{120}.
 #'
 #' @return A named list with elements:
 #' \describe{
-#'   \item{lower.lim.low}{Lower bound of the CI for the lower quantile.}
-#'   \item{lower.lim.upp}{Upper bound of the CI for the lower quantile.}
-#'   \item{upper.lim.low}{Lower bound of the CI for the upper quantile.}
-#'   \item{upper.lim.upp}{Upper bound of the CI for the upper quantile.}
+#'   \item{lower.lim.low}{Lower confidence bound for the first quantile.}
+#'   \item{lower.lim.upp}{Upper confidence bound for the first quantile.}
+#'   \item{upper.lim.low}{Lower confidence bound for the second quantile.}
+#'   \item{upper.lim.upp}{Upper confidence bound for the second quantile.}
 #' }
 verus.limits <- function(ll, ul, lambda, delta=0, p=c(0.025,0.975), alpha=0.1, n=120){
   ll.t <- box.cox.trans(ll,lambda=lambda)
@@ -252,17 +309,46 @@ verus.limits <- function(ll, ul, lambda, delta=0, p=c(0.025,0.975), alpha=0.1, n
   return(list(lower.lim.low=ll[1],lower.lim.upp=ll[2],upper.lim.low=ul[1],upper.lim.upp=ul[2]))
 }
 
-#' Computes the mid-range coefficient of variation.
+#' Calculate the mid-range coefficient of variation
 #'
-#' @param ll Lower limit or lower value.
-#' @param ul Upper limit or upper value.
+#' Expresses the interval width relative to the sum of its limits as
+#' \code{(ul - ll) / (ul + ll)}.
 #'
-#' @return A numeric value representing the relative spread between the upper and lower values.
+#' @param ll Numeric lower limit or vector of lower values.
+#' @param ul Numeric upper limit or vector of upper values, compatible in length
+#'   with \code{ll}.
+#'
+#' @return Numeric value or vector of relative widths. Missing values and zero
+#'   denominators follow the usual R arithmetic behaviour.
 mocov <- function(ll, ul){
   return((ul - ll) / (ul + ll))
 }
 
 ### Modified for VeRUS from the reflimR package ###
+#' Compare reference limits with target limits using uncertainty margins
+#'
+#' Calculates VeRUS margins for both intervals and assigns comparison colours
+#' and deviation labels. An estimated limit inside its corresponding target
+#' margin is green; otherwise, the estimated margin's endpoints are compared
+#' with the target margin to select yellow or red.
+#'
+#' @param limits Numeric vector of length two containing positive, increasing
+#'   lower and upper estimated reference limits.
+#' @param targets Numeric vector of length two containing positive, increasing
+#'   lower and upper target limits.
+#' @param lambda Numeric scalar specifying the Box-Cox power parameter passed to
+#'   \code{verus.limits()}. It must allow real-valued inverse transformations.
+#'
+#' @return A named list with elements:
+#' \describe{
+#'   \item{tol.lim}{Four uncertainty-margin bounds for the estimated limits.}
+#'   \item{tol.tar}{Four uncertainty-margin bounds for the target limits.}
+#'   \item{col.lim}{Two hexadecimal colours, including transparency, for the
+#'     lower and upper estimated-limit comparisons.}
+#'   \item{col.tar}{Two semitransparent grey colours for the target margins.}
+#'   \item{dev.lim}{Named character vector for the lower and upper limits,
+#'     describing agreement or the direction and degree of deviation.}
+#' }
 interpretation_VeRUS <- function(limits, targets, lambda){
   if(length(limits) != 2){stop("Limits must be a vector with length 2.")}
   if(limits[1] >= limits[2]){stop("The upper limit must be greater than the lower limit.")}
@@ -315,22 +401,53 @@ interpretation_VeRUS <- function(limits, targets, lambda){
               dev.lim = dev.lim))
 }
 
-# Accept decimal commas in mixed CSV/Excel columns without interpreting
-# censored results (e.g. "<5") or other text as measured numeric values.
+#' Parse numeric values from mixed CSV or Excel columns
+#'
+#' Converts decimal commas to decimal points and trims surrounding whitespace
+#' before numeric conversion. Censored results such as \code{"<5"} are not
+#' interpreted as measured numbers. Conversion warnings are suppressed.
+#'
+#' @param x Numeric vector, or a vector convertible to character, such as a
+#'   character or factor column from an imported dataset.
+#'
+#' @return Numeric vector with the same length and order as \code{x}.
+#'   Unparseable text becomes \code{NA}. Numeric input is returned as numeric;
+#'   non-finite numeric values are not removed.
 parse_numeric_values <- function(x) {
   if (is.numeric(x)) return(as.numeric(x))
   values <- chartr(",", ".", trimws(as.character(x)))
   suppressWarnings(as.numeric(values))
 }
 
-# Only enable result exports for a usable reference interval.
+#' Check whether a result contains usable positive reference limits
+#'
+#' Tests the first two reference limits and the absence of a stored error.
+#' Additional limits and other report fields are not checked.
+#'
+#' @param report Result list containing a numeric \code{limits} vector and an
+#'   optional \code{error} field. May also be \code{NULL}.
+#'
+#' @return Single logical value: \code{TRUE} if \code{error} is \code{NULL}, at
+#'   least two finite numeric limits exist, the lower limit is positive, and the
+#'   upper limit is greater than the lower limit; otherwise \code{FALSE}.
 has_valid_reference_limits <- function(report) {
   limits <- report$limits
   is.null(report$error) && is.numeric(limits) && length(limits) >= 2L &&
     all(is.finite(limits[1:2])) && limits[1] > 0 && limits[2] > limits[1]
 }
 
-# Keep the original warnings with the report so the results table can show them.
+#' Estimate reference limits while retaining warning messages
+#'
+#' Calls \code{reflimR::reflim()} and attaches unique warning messages to its
+#' result so that they can be displayed in the application. Warnings are
+#' captured without being muffled; errors propagate to the caller.
+#'
+#' @param ... Arguments passed unchanged to \code{reflimR::reflim()}, including
+#'   the laboratory values and any estimation, target or plotting options.
+#'
+#' @return Result list returned by \code{reflimR::reflim()}, with an additional
+#'   \code{warnings} character vector containing unique messages in their first
+#'   occurrence order, or \code{character(0)} if no warnings occurred.
 reflim_with_warnings <- function(...) {
   warnings <- character()
   result <- withCallingHandlers(
@@ -343,6 +460,63 @@ reflim_with_warnings <- function(...) {
   result
 }
 
+#' Estimate reference intervals with VeRUS uncertainty margins
+#'
+#' Uses the distribution selection, iterative boxplot and truncated Q-Q
+#' estimation helpers from \code{reflimR}, then calculates uncertainty margins
+#' using the supplied Box-Cox parameter. The \code{reflimR} package must be
+#' attached before calling this function.
+#'
+#' @param x Numeric vector of finite, positive laboratory values. Missing values
+#'   are omitted. Non-numeric input is coerced using \code{as.numeric()}, and
+#'   non-positive values are removed with a warning.
+#' @param lognormal Logical selecting a lognormal distribution when \code{TRUE}
+#'   or a normal distribution when \code{FALSE}. Default is \code{NULL}, choosing
+#'   the distribution automatically with \code{lognorm()}.
+#' @param targets Optional numeric vector of length two containing positive,
+#'   increasing lower and upper target limits. Unsuitable targets are discarded
+#'   with a warning. Default is \code{NULL}.
+#' @param perc.trunc Numeric tail-truncation percentage passed to
+#'   \code{iboxplot()} and \code{truncated_qqplot()}. Default is \code{2.5}.
+#' @param n.min Recommended minimum number of usable observations before and
+#'   after truncation. Default is \code{200}. Smaller samples trigger a warning
+#'   and lower this threshold internally to 40; fewer than 40 values before or
+#'   after truncation return a report with unavailable estimates.
+#' @param apply.rounding Logical; if \code{TRUE}, rounds estimated limits and
+#'   uncertainty margins using precision derived from the data median. Also
+#'   passed to the \code{reflimR} estimation helpers. Default is \code{TRUE}.
+#' @param plot.it Logical; if \code{TRUE}, draws the reference-interval histogram.
+#'   Default is \code{TRUE}.
+#' @param plot.all Logical; if \code{TRUE}, enables plotting and also displays
+#'   distribution selection, iterative boxplot and Q-Q diagnostics in a
+#'   four-panel layout. Default is \code{FALSE}.
+#' @param print.n Logical; if \code{TRUE}, adds the observation count after
+#'   truncation to the histogram. Default is \code{TRUE}.
+#' @param main Character string specifying the histogram title.
+#'   Default is \code{"Reference intervals"}.
+#' @param xlab Character string specifying the plot's x-axis label.
+#'   Default is \code{"x"}.
+#' @param lambda Required numeric scalar specifying the Box-Cox power parameter
+#'   for uncertainty margins. It must allow real-valued inverse transformations.
+#'
+#' @return A named result list with elements:
+#' \describe{
+#'   \item{stats}{Estimated mean and standard deviation, or \code{meanlog} and
+#'     \code{sdlog}, together with counts before and after truncation.}
+#'   \item{lognormal}{Distribution flag, or its input value on an early return.}
+#'   \item{limits}{Lower and upper reference limits followed by four
+#'     uncertainty-margin bounds; unavailable values are \code{NA}.}
+#'   \item{targets}{Target limits followed by their four uncertainty-margin
+#'     bounds; \code{NA} when targets are absent or discarded.}
+#'   \item{perc.norm}{Estimated percentage attributed to the central
+#'     distribution by \code{iboxplot()}.}
+#'   \item{confidence.int}{Confidence bounds for the reference limits returned
+#'     by \code{conf_int95()}, or \code{NA} placeholders on an early return.}
+#'   \item{interpretation}{Lower and upper limit deviation labels, or
+#'     \code{NA} when no target comparison is available.}
+#'   \item{remarks}{Message describing a sample-size or estimation limitation,
+#'     or \code{NA} if no remark was assigned.}
+#' }
 reflim_VeRUS <- function(x, lognormal = NULL, targets = NULL,
                          perc.trunc = 2.5, n.min = 200, apply.rounding = TRUE,
                          plot.it = TRUE, plot.all = FALSE, print.n = TRUE,
@@ -520,6 +694,38 @@ reflim_VeRUS <- function(x, lognormal = NULL, targets = NULL,
   return(result)
 }
 
+#' Plot reference intervals and VeRUS uncertainty margins
+#'
+#' Draws a histogram, empirical and fitted densities, estimated reference limits,
+#' and optional target limits with their uncertainty margins. The \code{reflimR}
+#' package must be attached for the precision helper \code{adjust_digits()}.
+#'
+#' @param x Numeric vector of finite, positive laboratory values. Missing values
+#'   are omitted. At least 40 observations are required before optional removal
+#'   of extreme values.
+#' @param lognormal Logical; if \code{TRUE}, draws the fitted lognormal density.
+#'   If \code{FALSE}, draws the fitted normal density.
+#' @param stats Numeric vector of length two containing the fitted mean and
+#'   standard deviation, or \code{meanlog} and \code{sdlog} when
+#'   \code{lognormal = TRUE}.
+#' @param limits Numeric vector of length two containing positive, increasing
+#'   lower and upper estimated reference limits.
+#' @param perc.norm Numeric scalar giving the estimated percentage attributed to
+#'   the central distribution; scales the fitted density by \code{perc.norm / 100}.
+#' @param targets Optional numeric vector of length two containing positive,
+#'   increasing lower and upper target limits. Default is \code{NULL}.
+#' @param remove.extremes Logical; if \code{TRUE}, removes observations above
+#'   \code{median(x) + 8 * IQR(x)} before plotting. Default is \code{TRUE}.
+#' @param main Character string specifying the plot title.
+#'   Default is \code{"reflim"}.
+#' @param xlab Character string specifying the x-axis label. Default is \code{"x"}.
+#' @param lambda Required numeric scalar specifying the Box-Cox power parameter
+#'   for uncertainty margins. It must allow real-valued inverse transformations.
+#'
+#' @return Named list with \code{lognormal} (the supplied distribution flag),
+#'   \code{percent_normal} (the supplied central-distribution percentage), and
+#'   \code{interpretation} (lower and upper deviation labels, or \code{NA} when
+#'   no target limits were supplied). The plot is drawn on the active device.
 ri_hist_VeRUS <- function(x, lognormal, stats, limits, perc.norm,
                           targets = NULL, remove.extremes = TRUE,
                           main = "reflim", xlab = "x", lambda){
@@ -604,7 +810,18 @@ ri_hist_VeRUS <- function(x, lognormal, stats, limits, perc.norm,
   return(list(lognormal = lognormal, percent_normal = perc.norm, interpretation = dev.lim))
 }
 
-# Safe, distinct CSV filenames, including on case-insensitive Windows filesystems.
+#' Create distinct CSV basenames for reference-interval exports
+#'
+#' Replaces characters other than letters, digits, underscores and hyphens,
+#' trims leading and trailing separators, and prefixes common reserved Windows
+#' device names. Duplicate basenames are made unique without regard to case.
+#'
+#' @param analytes Character vector of analyte names, in the desired export order.
+#'   Missing names and names that become empty are replaced with \code{"Analyte"}.
+#'
+#' @return Character vector of the same length and order as \code{analytes},
+#'   containing basenames with a \code{.csv} extension and numeric suffixes where
+#'   needed to avoid collisions. No files are created.
 reference_interval_filenames <- function(analytes) {
   stems <- gsub("[^[:alnum:]_-]+", "_", analytes)
   stems <- gsub("^[-_]+|_+$", "", stems)
@@ -625,11 +842,23 @@ reference_interval_filenames <- function(analytes) {
   filenames
 }
 
-#' Computes the zlog value of x given the lower und upper reference limits L and U
+#' Calculate zlog values relative to a reference interval
 #'
-#' @param x Numeric vector of values
-#' @param L lower reference limit
-#' @param U upper reference limit
+#' Standardizes natural-log measurements so that the lower and upper reference
+#' limits correspond approximately to -1.96 and +1.96. The denominator uses
+#' \code{(log(U) - log(L)) / 3.919928}.
+#'
+#' @param x Numeric vector of laboratory values. Positive finite values have
+#'   finite logarithms; zero yields \code{-Inf}, negative values yield
+#'   \code{NaN}, and missing values remain \code{NA}.
+#' @param L Finite positive numeric scalar specifying the lower reference limit.
+#'   Default is \code{0}, which is treated as an invalid interval.
+#' @param U Finite numeric scalar greater than \code{L}, specifying the upper
+#'   reference limit. Default is \code{0}, which is treated as an invalid interval.
+#'
+#' @return Numeric vector of zlog values with the same length as \code{x}.
+#'   Returns only \code{NA} values if the reference limits do not define a finite,
+#'   positive, increasing interval.
 zlog <- function(x,L=0,U=0){
   if (length(L) != 1L || length(U) != 1L ||
       !is.finite(L) || !is.finite(U) || L <= 0 || U <= L) {
@@ -646,21 +875,49 @@ zlog <- function(x,L=0,U=0){
   return(result)
 }
 
-#' Round numeric values from a dataframe
-#' 
-#' @param x Expects dataframe
-#' @param digits Digits to round
+#' Round the numeric columns of a data frame
+#'
+#' Identifies columns with numeric mode and applies \code{round()} to them,
+#' leaving other columns unchanged.
+#'
+#' @param x Data frame containing numeric and optionally non-numeric columns.
+#' @param digits Numeric scalar specifying the number of decimal places passed
+#'   to \code{round()}. Negative values round to powers of ten.
+#'
+#' @return Data frame with the same rows and columns as \code{x}, with numeric
+#'   columns rounded to the requested precision.
 round_df <- function(x, digits) {
   numeric_columns <- sapply(x, mode) == 'numeric'
   x[numeric_columns] <-  round(x[numeric_columns], digits)
   return(x)
 }
 
-#' Get the colors to the zlog values
-#' 
-#' Returns a color between blue via white to red (HEX or RGB)
-#' 
-#' @param x Expects a (zlog) value x
+#' Map zlog values to a blue-white-red colour gradient
+#'
+#' Calculates red, green and blue channels using sigmoid curves. The default
+#' parameters give blue for low values, white near zero and red for high values.
+#' Missing channel values are replaced with 255, giving white for missing input.
+#' For each two-element parameter vector, the first element controls the red
+#' and blue channels and the second controls green.
+#'
+#' @param x Numeric vector of zlog values to colour.
+#' @param hex Logical selecting hexadecimal colour strings when \code{TRUE}, or
+#'   numeric RGB channel values when \code{FALSE}. Default is \code{TRUE}.
+#' @param a Numeric vector of length two specifying the channel offsets.
+#'   Default is \code{c(0, 20)}.
+#' @param w Numeric vector of length two specifying the channel amplitudes.
+#'   Default is \code{c(255, 235)}.
+#' @param t Positive numeric vector of length two specifying the sigmoid shape
+#'   parameters. Default is \code{c(4, 4)}.
+#' @param s Numeric vector of length two specifying the sigmoid slopes.
+#'   Default is \code{c(1.5, 1.5)}.
+#' @param m Numeric vector of length two specifying the sigmoid shifts.
+#'   Default is \code{c(-4, -6)}.
+#'
+#' @return With \code{hex = TRUE}, a character vector of hexadecimal colours,
+#'   one per input value. With \code{hex = FALSE}, a numeric vector containing
+#'   all red channel values, then all green values, then all blue values, with
+#'   total length \code{3 * length(x)}.
 zlogcolor <- function(x, hex = TRUE,
                       a = c(0, 20), w = c(255, 235), t = c(4, 4),
                       s = c(1.5, 1.5), m = c(-4, -6)){
@@ -680,13 +937,25 @@ zlogcolor <- function(x, hex = TRUE,
   
 }
 
-#' Get the zlog value and check if the background is to dark and change the textcolor to white
-#' 
-#' Returns a color between blue via white to red (HEX or RGB)
-#' 
-#' @param x Expects a (zlog) value x
-#' @param threshold Given threshold for the zlog value
-#' @param background Variable to decide id the color affects the background or the text
+#' Choose contrasting grayscale colours for zlog table cells
+#'
+#' Selects text or background colours using a one-sided zlog threshold. Missing
+#' input values are assigned black in either mode.
+#'
+#' @param x Numeric vector of zlog values.
+#' @param hex Logical selecting hexadecimal colour strings when \code{TRUE}, or
+#'   numeric RGB channel values when \code{FALSE}. Default is \code{TRUE}.
+#' @param threshold Numeric scalar specifying the threshold magnitude.
+#'   Default is \code{8}.
+#' @param background Logical selecting the colour rule. With \code{FALSE}, text
+#'   is white below \code{-threshold} and black otherwise. With \code{TRUE}, the
+#'   background is grey (channel value 192) above \code{threshold} and white
+#'   otherwise. Default is \code{FALSE}.
+#'
+#' @return With \code{hex = TRUE}, a character vector of hexadecimal grayscale
+#'   colours, one per input value. With \code{hex = FALSE}, a numeric vector
+#'   containing all red channel values, then all green values, then all blue
+#'   values, with total length \code{3 * length(x)}.
 highzlogvalues <- function(x, hex = TRUE, threshold = 8, background = FALSE){
   
   if(!background){

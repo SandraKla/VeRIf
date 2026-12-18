@@ -24,35 +24,70 @@
 
 ### FUNCTIONS ###
 
-#' Apply reflim() to each column of a dataframe
+#' Estimate or verify reference limits for each laboratory analyte
 #'
-#' This function applies the `reflim` function from the `reflimR` package to each column of a given dataframe.
+#' Applies \code{reflim_with_warnings()} to each column of a data frame. Values
+#' are converted with \code{parse_numeric_values()} before estimation, and errors
+#' are recorded separately for each analyte so that other columns can still be
+#' processed.
 #'
-#' @param xx A dataframe where each column will be processed.
-#' @param lognormal Boolean indicating whether a lognormal distribution should be assumed (NULL means that the distribution type is defined automatically).
-#' @param targets A dataframe with the analyte name must be corresponding to xx and lower and upper limit.
-#' @param perc.trunc Percentage of presumably normal values to be removed from each side.
-#' @param n.min Minimum number of observations needed for a robust estimate of reference intervals.
-#' @param apply.rounding Boolean indicating whether the estimated reference limits should be rounded.
-#' @param plot.it Boolean indicating whether graphics should be created.
-#' @param plot.all Boolean indicating whether graphics of all process steps should be created.
-#' @param print.n Boolean indicating whether the number of cases after truncation should be printed on the graph.
-#' @param main Title of the graphic.
-#' @param xlab X-axis label of the graphic.
+#' @param xx Data frame with one laboratory analyte per column and unique column
+#'   names. Exclude metadata columns such as category, age and sex. Numeric
+#'   columns and text representations of numbers, including decimal commas, are
+#'   accepted; non-numeric entries such as \code{"<5"} become \code{NA}.
+#' @param lognormal Logical; if \code{TRUE}, assume a lognormal distribution; if
+#'   \code{FALSE}, assume a normal distribution. Default is \code{NULL}, which
+#'   lets \code{reflimR::reflim()} select the distribution for each analyte.
+#' @param targets Optional data frame with an \code{analyte} column matching the
+#'   column names of \code{xx}, lower target limits in column 2 and upper target
+#'   limits in column 3. The first matching row is used for each analyte. When
+#'   supplied, an analyte without a matching row receives an error result.
+#'   Default is \code{NULL}, which estimates limits without target verification.
+#' @param perc.trunc Numeric percentage of the presumed reference distribution
+#'   to truncate from each tail, passed to \code{reflimR::reflim()}.
+#'   Default is 2.5.
+#' @param n.min Minimum sample size requested for reference limit estimation,
+#'   passed to \code{reflimR::reflim()}. Default is 200; the underlying function
+#'   handles smaller samples and reports associated warnings or unavailable
+#'   estimates.
+#' @param apply.rounding Logical; if \code{TRUE}, round estimated limits and
+#'   associated intervals. Default is \code{TRUE}.
+#' @param plot.it Logical; if \code{TRUE}, create a reference interval plot for
+#'   each successfully processed analyte. Default is \code{TRUE}.
+#' @param plot.all Logical; if \code{TRUE}, display plots for all estimation
+#'   steps. Passed to \code{reflimR::reflim()}; default is \code{FALSE}.
+#' @param print.n Logical; if \code{TRUE}, annotate plots with the number of
+#'   observations remaining after truncation. Default is \code{TRUE}.
+#' @param main Character string for the plot title. Its value is currently
+#'   replaced for each column by \code{"Reference intervals for <analyte>"}.
+#'   The formal default is \code{"Reference intervals"}.
+#' @param xlab Character string for the x-axis label, shared by all analyte
+#'   plots. Default is \code{"x"}.
 #'
-#' @return A list where each element contains the results from `reflim` for the corresponding column of the input dataframe.
-#' The structure of the results includes:
+#' @return A named list with one element per analyte. Successful elements contain
+#'   the report from \code{reflimR::reflim()} with captured warning messages:
 #' \describe{
-#'   \item{\code{stats}}{Mean and SD (or meanlog and sdlog) of the truncated vector, number of cases before and after truncation.}
-#'   \item{\code{lognormal}}{Boolean indicating whether a lognormal distribution has been assumed.}
-#'   \item{\code{limits}}{Estimated reference limits with tolerance intervals.}
-#'   \item{\code{targets}}{Target values with tolerance intervals.}
-#'   \item{\code{perc.norm}}{Estimated percentage of non-pathological values.}
-#'   \item{\code{confidence.int}}{95 percent confidence intervals for the estimated reference limits (depends on n).}
-#'   \item{\code{interpretation}}{Short text describing the deviation of observed limits from target values.}
-#'   \item{\code{remarks}}{Short text describing potential reasons why the reflim function could not be executed.}
-#'   \item{\code{error}}{Error message if the function fails for a specific column.}
+#'   \item{stats}{Estimated mean and standard deviation, or \code{meanlog} and
+#'     \code{sdlog}, and numbers of usable observations before and after
+#'     truncation.}
+#'   \item{lognormal}{Whether a lognormal distribution was selected.}
+#'   \item{limits}{Estimated reference limits and their equivalence limits.}
+#'   \item{targets}{Target reference limits and their equivalence limits, if
+#'     target verification was requested.}
+#'   \item{perc.norm}{Estimated percentage of observations belonging to the
+#'     reference distribution.}
+#'   \item{confidence.int}{Confidence intervals for the estimated reference
+#'     limits.}
+#'   \item{interpretation}{Descriptions of the deviations from target limits.}
+#'   \item{remarks}{Notes about input data or unavailable estimates.}
+#'   \item{warnings}{Unique warning messages captured during estimation.}
 #' }
+#'   If a column fails, its element instead contains \code{error}, a character
+#'   string describing the failure. Estimation can also return a regular report
+#'   with missing limits and explanatory remarks rather than raising an error.
+#'
+#' @details Total processing time is reported as a message. The helper functions
+#'   in \code{functions.R} must be available before this function is called.
 reflim.loop <- function(xx,
                         lognormal = NULL,
                         targets = NULL,
@@ -118,14 +153,34 @@ reflim.loop <- function(xx,
     return(results)
 }
 
-#' Calculate Zlog Values for each column of a dataframe
+#' Calculate zlog values for each laboratory analyte
 #'
-#' This function computes `zlog` values for each column of a dataframe `xx` using
-#' the reference limits obtained from the results of `reflimR.expand`.
+#' Transforms each analyte using the corresponding reference limits from
+#' \code{reflim.loop()}, retaining the original values beside their zlog values.
+#' Numeric conversion affects only the calculation, not the original columns.
 #'
-#' @param xx A dataframe containing the original data for which zlog values are calculated.
-#' @param reflim_results The output of `reflimR.expand`, containing the reference limits for each column.
-#' @return A dataframe with `xx` and the calculated zlog values.
+#' @param xx Data frame with one laboratory analyte per column and unique column
+#'   names matching \code{reflim_results}. Exclude metadata such as category, age
+#'   and sex. Numeric columns and text representations of numbers are accepted;
+#'   decimal commas are converted, while entries such as \code{"<5"} become
+#'   \code{NA} for the calculation.
+#' @param reflim_results Named list returned by \code{reflim.loop()}, or a list
+#'   with the same structure. Each analyte report must contain \code{limits},
+#'   whose first two elements are the lower and upper reference limits.
+#'
+#' @return A data frame with the same rows as \code{xx}. Each original analyte
+#'   column is followed by a numeric zlog column named
+#'   \code{"<analyte>_zlog"}. Colliding names are made unique with
+#'   \code{make.unique()}. A missing report, missing limits or an error during
+#'   calculation yields an all-\code{NA} zlog column and a diagnostic message.
+#'   Non-finite, non-positive or unordered reference limits also yield an
+#'   all-\code{NA} zlog column through \code{zlog()}.
+#'
+#' @details The numerical handling of individual measurements is delegated to
+#'   \code{zlog()}: missing values remain \code{NA}, zero produces \code{-Inf},
+#'   and negative values produce \code{NaN} with a warning. Total processing time
+#'   is reported as a message. The helper functions in \code{functions.R} must be
+#'   available before this function is called.
 zlog.loop <- function(xx, reflim_results) {
     start_time <- Sys.time()
     # Check if input is a dataframe
