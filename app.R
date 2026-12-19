@@ -290,18 +290,14 @@ ui <- dashboardPage(
                    p(data_text),
                    div(
                      class = "demo-data-callout",
-                     actionButton("load_demo", "Load demo data", icon = icon("database"),
-                                  class = "btn-success"),
-                     helpText("Explore VeRIf with example data.")
-                   ),
-                   div(
-                     class = "demo-download-callout",
                      div(
                        class = "demo-data-actions",
-                       downloadButton("download_demo_data", "Download demo data", class = "btn-primary"),
-                       downloadButton("download_demo_targets", "Download target values", class = "btn-primary")
+                       actionButton("load_demo", "Demo Data", icon = icon("database"),
+                                    class = "btn-success"),
+                       downloadLink("download_demo_data", "Download Demo Data"),
+                       downloadLink("download_demo_targets", "Download Target Values")
                      ),
-                     helpText("Download the example data and target reference intervals as CSV.")
+                     helpText("Explore VeRIf with example data. Downloads contain the complete demo dataset and its target reference intervals as CSV, regardless of the active data or filters.")
                    ),
                    
                    uiOutput("dataset_file"),

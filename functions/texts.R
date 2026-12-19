@@ -1,8 +1,7 @@
 ####################################### Texts #####################################################
 
 data_text <- HTML(paste0(
-  "Load demo data, upload your own file, or enter values in the editable table below. ",
-  "Download demo data and Download target values export the complete example dataset and its stored reference limits as CSV, regardless of the active data or filters. ",
+  "Click Demo Data to load example data, upload your own file, or enter values in the editable table below. ",
   "Available demo limits update from/to automatically and enable Target reference interval by default. If shared limits are unavailable, select Female or Male, or apply your own interval. ",
   "Review the data in the Table tab. Use the sidebar to select the laboratory analyte, category, sex and age range. ",
   "Apply validates custom from/to limits together and activates Target reference interval when valid."

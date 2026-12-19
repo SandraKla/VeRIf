@@ -1,5 +1,4 @@
-.demo-data-callout,
-.demo-download-callout {
+.demo-data-callout {
   padding: 14px 16px;
   border: 1px solid;
   border-left-width: 4px;
@@ -18,27 +17,20 @@
   color: #355d3e;
 }
 
-.demo-download-callout {
-  margin: 0 0 22px;
-  background: #edf3f8;
-  border-color: #bfd1df;
-  border-left-color: #4b7395;
-}
-
-.demo-download-callout .help-block {
-  margin-bottom: 0;
-  color: #415f77;
-}
-
 .demo-data-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
 }
 
 .demo-data-actions .btn {
   white-space: normal;
+}
+
+.demo-data-actions .shiny-download-link {
+  font-size: 13px;
+  text-decoration: underline;
 }
 
 .demo-data-callout .btn-success {
@@ -50,25 +42,6 @@
 .demo-data-callout .btn-success:hover,
 .demo-data-callout .btn-success:focus {
   background-color: #2e6f3d;
-}
-
-.demo-download-callout .btn-primary {
-  color: #fff;
-  background-color: #4b7395;
-  border-color: #416583;
-}
-
-.demo-download-callout .btn-primary:hover,
-.demo-download-callout .btn-primary:focus,
-.demo-download-callout .btn-primary:active {
-  color: #fff;
-  background-color: #3e617e;
-  border-color: #35536b;
-}
-
-.demo-download-callout .btn-primary:focus {
-  outline: 2px solid #35536b;
-  outline-offset: 2px;
 }
 
 .rpart-minsplit-controls {
